@@ -1,0 +1,15 @@
+model SyncMetadata {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String    @db.Uuid
+  entityName  String
+  lastSyncedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime?
+  version     Int       @default(1)
+
+  household Household @relation(fields: [householdId], references: [id])
+
+  @@unique([householdId, entityName])
+  @@index([householdId])
+}

@@ -1,0 +1,32 @@
+enum DictionaryType {
+  Category
+  Season
+  FitStatus
+  GarmentState
+}
+
+enum DictionaryScope {
+  System
+  Household
+}
+
+model DictionaryEntry {
+  id          String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String?         @db.Uuid
+  type        DictionaryType
+  scope       DictionaryScope
+  key         String
+  label       String
+  isSystem    Boolean         @default(false)
+  isHidden    Boolean         @default(false)
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  deletedAt   DateTime?
+  version     Int             @default(1)
+
+  household Household? @relation(fields: [householdId], references: [id])
+
+  @@unique([type, scope, householdId, key])
+  @@index([householdId])
+}

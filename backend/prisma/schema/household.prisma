@@ -1,0 +1,35 @@
+model Household {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  version   Int       @default(1)
+
+  memberships  HouseholdMembership[]
+  invitations  HouseholdInvitation[]
+  familyMembers FamilyMember[]
+  storageNodes  StorageNode[]
+  garments      Garment[]
+  images        GarmentImage[]
+  dictionaries  DictionaryEntry[]
+  syncMetadata  SyncMetadata[]
+  stateHistory  GarmentStateHistory[]
+}
+
+model FamilyMember {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String    @db.Uuid
+  displayName String
+  avatarColor String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  version     Int       @default(1)
+
+  household Household @relation(fields: [householdId], references: [id])
+  garments  Garment[]
+
+  @@index([householdId])
+}

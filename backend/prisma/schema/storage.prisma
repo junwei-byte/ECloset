@@ -1,0 +1,22 @@
+model StorageNode {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String    @db.Uuid
+  parentId    String?   @db.Uuid
+  name        String
+  fullPath    String
+  pathDepth   Int
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  version     Int       @default(1)
+
+  household Household     @relation(fields: [householdId], references: [id])
+  parent    StorageNode?  @relation("StorageNodeChildren", fields: [parentId], references: [id])
+  children  StorageNode[] @relation("StorageNodeChildren")
+  garments  Garment[]
+
+  @@index([householdId])
+  @@index([parentId])
+  @@index([householdId, fullPath])
+}

@@ -1,0 +1,3 @@
+// Prisma schema entrypoint note:
+// The project workflow uses the multi-file schema directory at `prisma/schema`.
+// Run Prisma commands with `--schema prisma/schema`.

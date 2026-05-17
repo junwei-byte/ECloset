@@ -1,0 +1,63 @@
+enum GarmentFitStatus {
+  TooLarge
+  Fits
+  TooSmall
+  Unknown
+}
+
+enum GarmentLifecycleState {
+  InCloset
+  ToWash
+  LentOut
+  DeclutterCandidate
+}
+
+model Garment {
+  id             String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId    String                @db.Uuid
+  familyMemberId String                @db.Uuid
+  storageNodeId  String                @db.Uuid
+  name           String
+  categoryKey    String
+  seasonKeys     String[]
+  sizeNote       String?
+  fitStatus      GarmentFitStatus      @default(Unknown)
+  currentState   GarmentLifecycleState @default(InCloset)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  deletedAt      DateTime?
+  version        Int                   @default(1)
+
+  household    Household             @relation(fields: [householdId], references: [id])
+  familyMember FamilyMember          @relation(fields: [familyMemberId], references: [id])
+  storageNode  StorageNode           @relation(fields: [storageNodeId], references: [id])
+  images       GarmentImage[]
+  stateHistory GarmentStateHistory[]
+
+  @@index([householdId])
+  @@index([familyMemberId])
+  @@index([storageNodeId])
+  @@index([householdId, currentState])
+}
+
+model GarmentStateHistory {
+  id            String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId   String                 @db.Uuid
+  garmentId     String                 @db.Uuid
+  previousState GarmentLifecycleState?
+  newState      GarmentLifecycleState
+  actorUserId   String?                @db.Uuid
+  changedAt     DateTime               @default(now())
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  deletedAt     DateTime?
+  version       Int                    @default(1)
+
+  household Household @relation(fields: [householdId], references: [id])
+  garment   Garment   @relation(fields: [garmentId], references: [id])
+  actor     User?     @relation("StateActor", fields: [actorUserId], references: [id])
+
+  @@index([householdId])
+  @@index([garmentId])
+  @@index([actorUserId])
+}

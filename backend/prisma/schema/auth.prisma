@@ -1,0 +1,83 @@
+enum AuthProvider {
+  Apple
+  Email
+}
+
+enum HouseholdRole {
+  Admin
+  Member
+}
+
+enum InvitationStatus {
+  Pending
+  Accepted
+  Revoked
+  Expired
+}
+
+model User {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  displayName String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  version     Int      @default(1)
+
+  identities  UserIdentity[]
+  memberships HouseholdMembership[]
+  sentInvites HouseholdInvitation[] @relation("InvitationInviter")
+  stateEvents GarmentStateHistory[] @relation("StateActor")
+}
+
+model UserIdentity {
+  id               String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId           String       @db.Uuid
+  provider         AuthProvider
+  providerSubject  String
+  email            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  deletedAt        DateTime?
+  version          Int          @default(1)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+}
+
+model HouseholdMembership {
+  id          String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId String        @db.Uuid
+  userId      String        @db.Uuid
+  role        HouseholdRole
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+  version     Int           @default(1)
+
+  household Household @relation(fields: [householdId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([householdId, userId])
+  @@index([householdId])
+  @@index([userId])
+}
+
+model HouseholdInvitation {
+  id                String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  householdId       String           @db.Uuid
+  token             String           @unique
+  expiresAt         DateTime
+  inviterUserId     String           @db.Uuid
+  inviteeIdentifier String
+  status            InvitationStatus @default(Pending)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  household Household @relation(fields: [householdId], references: [id])
+  inviter   User      @relation("InvitationInviter", fields: [inviterUserId], references: [id])
+
+  @@index([householdId])
+  @@index([inviteeIdentifier])
+}
