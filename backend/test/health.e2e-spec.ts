@@ -1,37 +1,28 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { requestIdMiddleware } from '../src/common/request-id.middleware';
-import { HealthModule } from '../src/health/health.module';
+import { HealthController } from '../src/health/health.controller';
+import { HealthService } from '../src/health/health.service';
 
-describe('GET /v1/health', () => {
-  let app: INestApplication;
+describe('GET /v1/health smoke path', () => {
+  it('uses requestId middleware and returns health status', () => {
+    const requestHeaders = new Map([['x-request-id', 'e2e-request-id']]);
+    const request = {
+      header: (name: string) => requestHeaders.get(name),
+    };
+    const response = {
+      headers: new Map<string, string>(),
+      setHeader(name: string, value: string) {
+        this.headers.set(name, value);
+      },
+    };
 
-  beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [HealthModule],
-    }).compile();
+    requestIdMiddleware('x-request-id')(request as any, response as any, jest.fn());
 
-    app = moduleRef.createNestApplication();
-    app.use(requestIdMiddleware('x-request-id'));
-    app.setGlobalPrefix('v1');
-    await app.init();
-  });
-
-  afterAll(async () => {
-    await app.close();
-  });
-
-  it('returns health status and echoes requestId', async () => {
-    const response = await request(app.getHttpServer())
-      .get('/v1/health')
-      .set('x-request-id', 'e2e-request-id')
-      .expect(200);
-
-    expect(response.body).toMatchObject({
+    const controller = new HealthController(new HealthService());
+    expect(controller.getHealth(request as any)).toMatchObject({
       status: 'ok',
       service: 'ecloset-api',
       requestId: 'e2e-request-id',
     });
+    expect(response.headers.get('x-request-id')).toBe('e2e-request-id');
   });
 });

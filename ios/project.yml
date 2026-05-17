@@ -15,6 +15,7 @@ targets:
       - path: EClosetApp
     settings:
       base:
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         PRODUCT_BUNDLE_IDENTIFIER: com.ecloset.app
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -30,5 +31,8 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: EClosetAppTests
+    settings:
+      base:
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     dependencies:
       - target: EClosetApp

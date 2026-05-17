@@ -11,8 +11,8 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
     "test": "jest",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "db:migrate": "prisma migrate dev --schema prisma/schema && prisma db seed --schema prisma/schema",
-    "prisma:validate": "prisma validate --schema prisma/schema"
+    "db:migrate": "DATABASE_URL=\"postgresql://ecloset:ecloset@localhost:5432/ecloset?schema=public\" prisma migrate dev --schema prisma/schema && DATABASE_URL=\"postgresql://ecloset:ecloset@localhost:5432/ecloset?schema=public\" prisma db seed --schema prisma/schema",
+    "prisma:validate": "DATABASE_URL=\"postgresql://ecloset:ecloset@localhost:5432/ecloset?schema=public\" prisma validate --schema prisma/schema"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
