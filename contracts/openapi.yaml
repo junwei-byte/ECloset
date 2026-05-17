@@ -32,7 +32,107 @@ paths:
                 $ref: "#/components/schemas/HealthResponse"
         default:
           $ref: "#/components/responses/Error"
+  /v1/auth/session:
+    get:
+      tags: [auth-session]
+      summary: Session endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/households:
+    get:
+      tags: [households]
+      summary: Household resource endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/family-members:
+    get:
+      tags: [family-members]
+      summary: Family member resource endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/storage-nodes:
+    get:
+      tags: [storage-nodes]
+      summary: Storage node resource endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/storage-nodes/{storageNodeId}/commands/move:
+    post:
+      tags: [storage-nodes]
+      summary: Command endpoint placeholder for moving a storage subtree.
+      parameters:
+        - $ref: "#/components/parameters/StorageNodeId"
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/garments:
+    post:
+      tags: [garments]
+      summary: Garment creation endpoint placeholder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGarmentRequest"
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/images:
+    get:
+      tags: [images]
+      summary: Image metadata resource endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/search/garments:
+    get:
+      tags: [search]
+      summary: Garment search endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/garments/{garmentId}/commands/state-transition:
+    post:
+      tags: [state-transitions]
+      summary: Command endpoint placeholder for garment state transitions.
+      parameters:
+        - $ref: "#/components/parameters/GarmentId"
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/sync/metadata:
+    get:
+      tags: [sync-metadata]
+      summary: Sync metadata endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
+  /v1/dictionaries:
+    get:
+      tags: [dictionaries]
+      summary: Dictionary endpoint placeholder.
+      responses:
+        "501":
+          $ref: "#/components/responses/Error"
 components:
+  parameters:
+    StorageNodeId:
+      name: storageNodeId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/UuidV7"
+    GarmentId:
+      name: garmentId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/UuidV7"
   responses:
     Error:
       description: Consistent API error response.
@@ -68,6 +168,215 @@ components:
         database:
           type: string
           enum: [not_configured, reachable, unavailable]
+    Household:
+      type: object
+      required: [id, name, createdAt, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        name:
+          type: string
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        deletedAt:
+          anyOf:
+            - $ref: "#/components/schemas/IsoDateTime"
+            - type: "null"
+        version:
+          type: integer
+    FamilyMember:
+      type: object
+      required: [id, householdId, displayName, createdAt, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        displayName:
+          type: string
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        version:
+          type: integer
+    StorageNode:
+      type: object
+      required: [id, householdId, name, fullPath, pathDepth, createdAt, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        parentId:
+          anyOf:
+            - $ref: "#/components/schemas/UuidV7"
+            - type: "null"
+        name:
+          type: string
+        fullPath:
+          type: string
+        pathDepth:
+          type: integer
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        version:
+          type: integer
+    Garment:
+      type: object
+      required: [id, householdId, familyMemberId, storageNodeId, name, categoryKey, seasonKeys, fitStatus, currentState, createdAt, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        familyMemberId:
+          $ref: "#/components/schemas/UuidV7"
+        storageNodeId:
+          $ref: "#/components/schemas/UuidV7"
+        name:
+          type: string
+        categoryKey:
+          type: string
+        seasonKeys:
+          type: array
+          items:
+            type: string
+        sizeNote:
+          type:
+            - string
+            - "null"
+        fitStatus:
+          type: string
+          enum: [TooLarge, Fits, TooSmall, Unknown]
+        currentState:
+          type: string
+          enum: [InCloset, ToWash, LentOut, DeclutterCandidate]
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        version:
+          type: integer
+    CreateGarmentRequest:
+      type: object
+      required: [familyMemberId, categoryKey, seasonKeys, storageNodeId, currentState]
+      properties:
+        familyMemberId:
+          $ref: "#/components/schemas/UuidV7"
+        categoryKey:
+          type: string
+        seasonKeys:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        storageNodeId:
+          $ref: "#/components/schemas/UuidV7"
+        currentState:
+          type: string
+          enum: [InCloset, ToWash, LentOut, DeclutterCandidate]
+        sizeNote:
+          type: string
+        fitStatus:
+          type: string
+          enum: [TooLarge, Fits, TooSmall, Unknown]
+    GarmentImage:
+      type: object
+      required: [id, householdId, garmentId, objectKey, thumbnailSmallKey, thumbnailMediumKey, contentType, width, height, createdAt, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        garmentId:
+          $ref: "#/components/schemas/UuidV7"
+        objectKey:
+          type: string
+        thumbnailSmallKey:
+          type: string
+        thumbnailMediumKey:
+          type: string
+        contentType:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        version:
+          type: integer
+    GarmentStateHistory:
+      type: object
+      required: [id, householdId, garmentId, newState, changedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        garmentId:
+          $ref: "#/components/schemas/UuidV7"
+        previousState:
+          type:
+            - string
+            - "null"
+        newState:
+          type: string
+        actorUserId:
+          anyOf:
+            - $ref: "#/components/schemas/UuidV7"
+            - type: "null"
+        changedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+    DictionaryEntry:
+      type: object
+      required: [id, type, scope, key, label, isSystem, isHidden, sortOrder]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          anyOf:
+            - $ref: "#/components/schemas/UuidV7"
+            - type: "null"
+        type:
+          type: string
+        scope:
+          type: string
+        key:
+          type: string
+        label:
+          type: string
+        isSystem:
+          type: boolean
+        isHidden:
+          type: boolean
+        sortOrder:
+          type: integer
+    SyncMetadata:
+      type: object
+      required: [id, householdId, entityName, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        entityName:
+          type: string
+        lastSyncedAt:
+          anyOf:
+            - $ref: "#/components/schemas/IsoDateTime"
+            - type: "null"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        version:
+          type: integer
     ErrorResponse:
       type: object
       required: [code, message, requestId]
