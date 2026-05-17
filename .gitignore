@@ -1,1 +1,18 @@
 .planning/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# iOS / Xcode
+ios/*.xcodeproj/
+ios/DerivedData/
+*.xcuserdata/
+*.xcuserstate

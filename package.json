@@ -1,0 +1,16 @@
+{
+  "name": "ecloset",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.14.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @ecloset/backend start:dev",
+    "db:migrate": "pnpm --filter @ecloset/backend db:migrate",
+    "openapi:check": "node tools/openapi-check.mjs contracts/openapi.yaml",
+    "test": "pnpm --filter @ecloset/backend test"
+  },
+  "devDependencies": {}
+}
