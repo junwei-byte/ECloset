@@ -90,6 +90,10 @@ struct APIClient {
         try await post("/v1/family-members/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
     }
 
+    func bootstrap(accessToken: String) async throws -> HouseholdBootstrap {
+        try await get("/v1/sync/bootstrap", accessToken: accessToken)
+    }
+
     private func get<ResponseBody: Decodable>(_ path: String, accessToken: String? = nil) async throws -> ResponseBody {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = "GET"

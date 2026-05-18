@@ -96,9 +96,13 @@ struct RootShellView: View {
     private func detail(for section: Section) -> some View {
         switch section {
         case .system:
-            SystemStatusView(apiClient: apiClient)
+            HouseholdReadyView(apiClient: apiClient, sessionStore: sessionStore)
         case .members:
-            FamilyMemberListView(apiClient: apiClient, sessionStore: sessionStore, canManageMembers: true)
+            FamilyMemberListView(
+                apiClient: apiClient,
+                sessionStore: sessionStore,
+                canManageMembers: sessionStore.bootstrap?.permissions?.canManageMembers ?? false
+            )
         default:
             PlaceholderModuleView(section: section)
         }

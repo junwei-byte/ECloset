@@ -1,6 +1,6 @@
 import Foundation
 
-struct FamilyMember: Decodable, Equatable, Identifiable {
+struct FamilyMember: Codable, Equatable, Identifiable {
     let id: String
     let householdId: String
     let displayName: String

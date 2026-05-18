@@ -4,15 +4,18 @@ import Foundation
 final class SessionStore: ObservableObject {
     @Published private(set) var route: SessionRoute = .checking
     @Published private(set) var user: AuthUser?
+    @Published private(set) var bootstrap: HouseholdBootstrap?
     @Published private(set) var errorMessage: String?
 
     private let apiClient: APIClient
     private let keychain: KeychainClient
+    private let cacheStore: HouseholdCacheStore
     private var accessToken: String?
 
-    init(apiClient: APIClient, keychain: KeychainClient = .live) {
+    init(apiClient: APIClient, keychain: KeychainClient = .live, cacheStore: HouseholdCacheStore = HouseholdCacheStore()) {
         self.apiClient = apiClient
         self.keychain = keychain
+        self.cacheStore = cacheStore
     }
 
     func restore() async {
@@ -24,6 +27,7 @@ final class SessionStore: ObservableObject {
         do {
             let session = try await apiClient.refreshSession(refreshToken: refreshToken)
             apply(session)
+            bootstrap = cacheStore.load()
         } catch {
             try? keychain.deleteRefreshToken()
             accessToken = nil
@@ -56,6 +60,8 @@ final class SessionStore: ObservableObject {
         try? keychain.deleteRefreshToken()
         accessToken = nil
         user = nil
+        bootstrap = nil
+        cacheStore.clear()
         route = .signedOut
     }
 
@@ -65,6 +71,12 @@ final class SessionStore: ObservableObject {
 
     func markHouseholdReady() {
         route = .householdReady
+    }
+
+    func updateBootstrap(_ bootstrap: HouseholdBootstrap) {
+        self.bootstrap = bootstrap
+        cacheStore.save(bootstrap)
+        route = bootstrap.needsHouseholdOnboarding ? .needsHouseholdOnboarding : .householdReady
     }
 
     private func apply(_ session: AuthSessionResponse) {

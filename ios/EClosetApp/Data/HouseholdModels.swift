@@ -1,25 +1,25 @@
 import Foundation
 
-struct Household: Decodable, Equatable, Identifiable {
+struct Household: Codable, Equatable, Identifiable {
     let id: String
     let name: String
     let version: Int
     let serverVersion: Int
 }
 
-struct HouseholdMembership: Decodable, Equatable, Identifiable {
+struct HouseholdMembership: Codable, Equatable, Identifiable {
     let id: String
     let householdId: String
     let userId: String
     let role: HouseholdRole
 }
 
-enum HouseholdRole: String, Decodable, Equatable {
+enum HouseholdRole: String, Codable, Equatable {
     case admin = "Admin"
     case member = "Member"
 }
 
-struct PermissionSummary: Decodable, Equatable {
+struct PermissionSummary: Codable, Equatable {
     let canManageHousehold: Bool
     let canManageInvites: Bool
     let canManageMembers: Bool
@@ -28,7 +28,7 @@ struct PermissionSummary: Decodable, Equatable {
     let canManageGarmentState: Bool
 }
 
-struct HouseholdBootstrap: Decodable, Equatable {
+struct HouseholdBootstrap: Codable, Equatable {
     let needsHouseholdOnboarding: Bool
     let currentUser: AuthUser?
     let household: Household?
