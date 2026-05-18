@@ -21,13 +21,38 @@ struct RootShellView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedSection: Section? = .system
+    @StateObject private var sessionStore: SessionStore
     private let apiClient: APIClient
 
     init(apiClient: APIClient) {
         self.apiClient = apiClient
+        _sessionStore = StateObject(wrappedValue: SessionStore(apiClient: apiClient))
     }
 
     var body: some View {
+        Group {
+            switch sessionStore.route {
+            case .checking:
+                ProgressView()
+            case .signedOut, .expired:
+                SignInView(sessionStore: sessionStore)
+            case .needsHouseholdOnboarding:
+                ContentUnavailableView {
+                    Label("Create or join a household", systemImage: "person.2.badge.plus")
+                } description: {
+                    Text("Household onboarding appears here after sign-in.")
+                }
+            case .householdReady:
+                signedInShell
+            }
+        }
+        .task {
+            await sessionStore.restore()
+        }
+    }
+
+    @ViewBuilder
+    private var signedInShell: some View {
         if horizontalSizeClass == .regular {
             NavigationSplitView {
                 sidebar

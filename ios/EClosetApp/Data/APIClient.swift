@@ -33,6 +33,80 @@ struct APIClient {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(HealthStatus.self, from: data)
     }
+
+    func signInWithApple(
+        identityToken: String,
+        authorizationCode: String?,
+        displayName: String?,
+        email: String?
+    ) async throws -> AuthSessionResponse {
+        let body = AppleSignInRequest(
+            identityToken: identityToken,
+            authorizationCode: authorizationCode,
+            displayName: displayName,
+            email: email,
+            deviceLabel: "iOS"
+        )
+        return try await post("/v1/auth/apple", body: body)
+    }
+
+    func refreshSession(refreshToken: String) async throws -> AuthSessionResponse {
+        try await post("/v1/auth/refresh", body: RefreshSessionRequest(refreshToken: refreshToken, deviceLabel: "iOS"))
+    }
+
+    func signOut(refreshToken: String, accessToken: String) async throws {
+        _ = try await postNoContent(
+            "/v1/auth/sign-out",
+            body: SignOutRequest(refreshToken: refreshToken),
+            accessToken: accessToken
+        )
+    }
+
+    private func post<RequestBody: Encodable, ResponseBody: Decodable>(
+        _ path: String,
+        body: RequestBody,
+        accessToken: String? = nil
+    ) async throws -> ResponseBody {
+        let (data, response) = try await session.data(for: request(path, method: "POST", body: body, accessToken: accessToken))
+
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(ResponseBody.self, from: data)
+    }
+
+    private func postNoContent<RequestBody: Encodable>(
+        _ path: String,
+        body: RequestBody,
+        accessToken: String? = nil
+    ) async throws {
+        let (_, response) = try await session.data(for: request(path, method: "POST", body: body, accessToken: accessToken))
+
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+    }
+
+    private func request<RequestBody: Encodable>(
+        _ path: String,
+        method: String,
+        body: RequestBody,
+        accessToken: String?
+    ) throws -> URLRequest {
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let accessToken {
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONEncoder().encode(body)
+        return request
+    }
 }
 
 enum APIClientError: Error, Equatable {
