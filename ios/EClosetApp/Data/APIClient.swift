@@ -62,6 +62,69 @@ struct APIClient {
         )
     }
 
+    func createHousehold(name: String, accessToken: String) async throws -> HouseholdBootstrap {
+        try await post("/v1/households", body: CreateHouseholdRequest(name: name), accessToken: accessToken)
+    }
+
+    func joinHousehold(code: String, accessToken: String) async throws -> HouseholdBootstrap {
+        try await post("/v1/households/join", body: JoinHouseholdRequest(code: code), accessToken: accessToken)
+    }
+
+    func listFamilyMembers(accessToken: String) async throws -> [FamilyMember] {
+        try await get("/v1/family-members", accessToken: accessToken)
+    }
+
+    func createFamilyMember(_ request: SaveFamilyMemberRequest, accessToken: String) async throws -> FamilyMember {
+        try await post("/v1/family-members", body: request, accessToken: accessToken)
+    }
+
+    func updateFamilyMember(
+        id: String,
+        request: SaveFamilyMemberRequest,
+        accessToken: String
+    ) async throws -> FamilyMember {
+        try await patch("/v1/family-members/\(id)", body: request, accessToken: accessToken)
+    }
+
+    func archiveFamilyMember(id: String, accessToken: String) async throws -> FamilyMember {
+        try await post("/v1/family-members/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
+    }
+
+    private func get<ResponseBody: Decodable>(_ path: String, accessToken: String? = nil) async throws -> ResponseBody {
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = "GET"
+        if let accessToken {
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await session.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(ResponseBody.self, from: data)
+    }
+
+    private func patch<RequestBody: Encodable, ResponseBody: Decodable>(
+        _ path: String,
+        body: RequestBody,
+        accessToken: String? = nil
+    ) async throws -> ResponseBody {
+        let (data, response) = try await session.data(for: request(path, method: "PATCH", body: body, accessToken: accessToken))
+
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(ResponseBody.self, from: data)
+    }
+
     private func post<RequestBody: Encodable, ResponseBody: Decodable>(
         _ path: String,
         body: RequestBody,
@@ -108,6 +171,8 @@ struct APIClient {
         return request
     }
 }
+
+private struct EmptyRequest: Encodable {}
 
 enum APIClientError: Error, Equatable {
     case unhealthyResponse

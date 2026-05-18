@@ -37,11 +37,7 @@ struct RootShellView: View {
             case .signedOut, .expired:
                 SignInView(sessionStore: sessionStore)
             case .needsHouseholdOnboarding:
-                ContentUnavailableView {
-                    Label("Create or join a household", systemImage: "person.2.badge.plus")
-                } description: {
-                    Text("Household onboarding appears here after sign-in.")
-                }
+                HouseholdOnboardingView(apiClient: apiClient, sessionStore: sessionStore)
             case .householdReady:
                 signedInShell
             }
@@ -101,6 +97,8 @@ struct RootShellView: View {
         switch section {
         case .system:
             SystemStatusView(apiClient: apiClient)
+        case .members:
+            FamilyMemberListView(apiClient: apiClient, sessionStore: sessionStore, canManageMembers: true)
         default:
             PlaceholderModuleView(section: section)
         }

@@ -63,6 +63,10 @@ final class SessionStore: ObservableObject {
         accessToken
     }
 
+    func markHouseholdReady() {
+        route = .householdReady
+    }
+
     private func apply(_ session: AuthSessionResponse) {
         user = session.user
         accessToken = session.accessToken
