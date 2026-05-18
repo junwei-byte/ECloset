@@ -5,6 +5,7 @@ model Household {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
   version   Int       @default(1)
+  serverVersion Int   @default(1)
 
   memberships  HouseholdMembership[]
   invitations  HouseholdInvitation[]
@@ -20,16 +21,24 @@ model Household {
 model FamilyMember {
   id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   householdId String    @db.Uuid
+  linkedUserId String?   @db.Uuid
   displayName String
+  birthYear   Int?
+  birthMonth  Int?
+  birthMonthKnown Boolean @default(false)
   avatarColor String?
+  tagKeys     String[]  @default([])
   sortOrder   Int       @default(0)
+  archivedAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
   version     Int       @default(1)
 
   household Household @relation(fields: [householdId], references: [id])
+  linkedUser User? @relation("FamilyMemberLinkedUser", fields: [linkedUserId], references: [id])
   garments  Garment[]
 
   @@index([householdId])
+  @@index([linkedUserId])
 }

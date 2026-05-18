@@ -35,23 +35,249 @@ paths:
   /v1/auth/session:
     get:
       tags: [auth-session]
-      summary: Session endpoint placeholder.
+      operationId: getAuthSession
+      summary: Get current authenticated session.
+      security:
+        - bearerAuth: []
       responses:
-        "501":
+        "200":
+          description: Current session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/apple:
+    post:
+      tags: [auth-session]
+      operationId: signInWithApple
+      summary: Exchange Apple identity credentials for an ECloset session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppleSignInRequest"
+      responses:
+        "200":
+          description: Session token response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/refresh:
+    post:
+      tags: [auth-session]
+      operationId: refreshSession
+      summary: Rotate refresh token and issue a new access token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshSessionRequest"
+      responses:
+        "200":
+          description: Rotated session token response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/sign-out:
+    post:
+      tags: [auth-session]
+      operationId: signOutCurrentDevice
+      summary: Revoke the current device refresh token.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignOutRequest"
+      responses:
+        "204":
+          description: Current device signed out.
+        default:
           $ref: "#/components/responses/Error"
   /v1/households:
+    post:
+      tags: [households]
+      operationId: createHousehold
+      summary: Create the current user's household wardrobe.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHouseholdRequest"
+      responses:
+        "201":
+          description: Created household and Admin membership.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdBootstrap"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/households/current:
     get:
       tags: [households]
-      summary: Household resource endpoint placeholder.
+      operationId: getCurrentHousehold
+      summary: Get current household.
+      security:
+        - bearerAuth: []
       responses:
-        "501":
+        "200":
+          description: Current household.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Household"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/households/current/invitations:
+    post:
+      tags: [households]
+      operationId: createHouseholdInvitation
+      summary: Create an Admin-only short invite code.
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Invite code response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdInvitation"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/households/join:
+    post:
+      tags: [households]
+      operationId: joinHousehold
+      summary: Join a household with a one-time short code.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinHouseholdRequest"
+      responses:
+        "200":
+          description: Joined household as Member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdBootstrap"
+        default:
           $ref: "#/components/responses/Error"
   /v1/family-members:
     get:
       tags: [family-members]
-      summary: Family member resource endpoint placeholder.
+      operationId: listFamilyMembers
+      summary: List family member clothing-owner profiles.
+      security:
+        - bearerAuth: []
       responses:
-        "501":
+        "200":
+          description: Family members.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FamilyMember"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [family-members]
+      operationId: createFamilyMember
+      summary: Create a family member profile.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFamilyMemberRequest"
+      responses:
+        "201":
+          description: Created family member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyMember"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/family-members/{familyMemberId}:
+    patch:
+      tags: [family-members]
+      operationId: updateFamilyMember
+      summary: Update a family member profile.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FamilyMemberId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFamilyMemberRequest"
+      responses:
+        "200":
+          description: Updated family member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyMember"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/family-members/{familyMemberId}/archive:
+    post:
+      tags: [family-members]
+      operationId: archiveFamilyMember
+      summary: Archive a family member profile.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FamilyMemberId"
+      responses:
+        "200":
+          description: Archived family member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyMember"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/sync/bootstrap:
+    get:
+      tags: [sync-metadata]
+      operationId: getBootstrap
+      summary: Get household bootstrap snapshot.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Bootstrap snapshot or onboarding signal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdBootstrap"
+        default:
           $ref: "#/components/responses/Error"
   /v1/storage-nodes:
     get:
@@ -133,6 +359,17 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/UuidV7"
+    FamilyMemberId:
+      name: familyMemberId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/UuidV7"
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: access-token
   responses:
     Error:
       description: Consistent API error response.
@@ -168,9 +405,141 @@ components:
         database:
           type: string
           enum: [not_configured, reachable, unavailable]
+    AppleSignInRequest:
+      type: object
+      required: [identityToken]
+      properties:
+        identityToken:
+          type: string
+          minLength: 1
+        authorizationCode:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+    RefreshSessionRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+    SignOutRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+    AuthUser:
+      type: object
+      required: [id, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        displayName:
+          type:
+            - string
+            - "null"
+        email:
+          type:
+            - string
+            - "null"
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+    AuthSessionResponse:
+      type: object
+      required: [user, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, needsHouseholdOnboarding]
+      properties:
+        user:
+          $ref: "#/components/schemas/AuthUser"
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        refreshToken:
+          type: string
+        refreshTokenExpiresAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        needsHouseholdOnboarding:
+          type: boolean
+    CreateHouseholdRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+    JoinHouseholdRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 4
+          maxLength: 16
+    HouseholdRole:
+      type: string
+      enum: [Admin, Member]
+    HouseholdMembership:
+      type: object
+      required: [id, householdId, userId, role, createdAt, updatedAt, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        userId:
+          $ref: "#/components/schemas/UuidV7"
+        role:
+          $ref: "#/components/schemas/HouseholdRole"
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        updatedAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        version:
+          type: integer
+    PermissionSummary:
+      type: object
+      required: [canManageHousehold, canManageInvites, canManageMembers, canManageStorage, canManageGarments, canManageGarmentState]
+      properties:
+        canManageHousehold:
+          type: boolean
+        canManageInvites:
+          type: boolean
+        canManageMembers:
+          type: boolean
+        canManageStorage:
+          type: boolean
+        canManageGarments:
+          type: boolean
+        canManageGarmentState:
+          type: boolean
+    HouseholdInvitation:
+      type: object
+      required: [id, householdId, code, expiresAt, status, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        householdId:
+          $ref: "#/components/schemas/UuidV7"
+        code:
+          type: string
+        expiresAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        status:
+          type: string
+          enum: [Pending, Accepted, Revoked, Expired]
+        createdAt:
+          $ref: "#/components/schemas/IsoDateTime"
     Household:
       type: object
-      required: [id, name, createdAt, updatedAt, version]
+      required: [id, name, createdAt, updatedAt, version, serverVersion]
       properties:
         id:
           $ref: "#/components/schemas/UuidV7"
@@ -186,9 +555,11 @@ components:
             - type: "null"
         version:
           type: integer
+        serverVersion:
+          type: integer
     FamilyMember:
       type: object
-      required: [id, householdId, displayName, createdAt, updatedAt, version]
+      required: [id, householdId, displayName, birthMonthKnown, tagKeys, createdAt, updatedAt, version]
       properties:
         id:
           $ref: "#/components/schemas/UuidV7"
@@ -196,12 +567,90 @@ components:
           $ref: "#/components/schemas/UuidV7"
         displayName:
           type: string
+        birthYear:
+          type:
+            - integer
+            - "null"
+        birthMonth:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          maximum: 12
+        birthMonthKnown:
+          type: boolean
+        avatarColor:
+          type:
+            - string
+            - "null"
+        tagKeys:
+          type: array
+          items:
+            type: string
+        archivedAt:
+          anyOf:
+            - $ref: "#/components/schemas/IsoDateTime"
+            - type: "null"
         createdAt:
           $ref: "#/components/schemas/IsoDateTime"
         updatedAt:
           $ref: "#/components/schemas/IsoDateTime"
         version:
           type: integer
+    CreateFamilyMemberRequest:
+      type: object
+      required: [displayName, birthMonthKnown]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+        birthYear:
+          type: integer
+        birthMonth:
+          type: integer
+          minimum: 1
+          maximum: 12
+        birthMonthKnown:
+          type: boolean
+        avatarColor:
+          type: string
+        tagKeys:
+          type: array
+          items:
+            type: string
+    UpdateFamilyMemberRequest:
+      allOf:
+        - $ref: "#/components/schemas/CreateFamilyMemberRequest"
+    HouseholdBootstrap:
+      type: object
+      required: [needsHouseholdOnboarding, serverTime]
+      properties:
+        needsHouseholdOnboarding:
+          type: boolean
+        currentUser:
+          $ref: "#/components/schemas/AuthUser"
+        household:
+          anyOf:
+            - $ref: "#/components/schemas/Household"
+            - type: "null"
+        membership:
+          anyOf:
+            - $ref: "#/components/schemas/HouseholdMembership"
+            - type: "null"
+        familyMembers:
+          type: array
+          items:
+            $ref: "#/components/schemas/FamilyMember"
+        permissions:
+          anyOf:
+            - $ref: "#/components/schemas/PermissionSummary"
+            - type: "null"
+        serverTime:
+          $ref: "#/components/schemas/IsoDateTime"
+        serverVersion:
+          type:
+            - integer
+            - "null"
     StorageNode:
       type: object
       required: [id, householdId, name, fullPath, pathDepth, createdAt, updatedAt, version]

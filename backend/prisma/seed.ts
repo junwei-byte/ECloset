@@ -11,7 +11,15 @@ async function main() {
       familyMembers: {
         create: [
           { displayName: 'Adult', avatarColor: '#2F7D5C', sortOrder: 1 },
-          { displayName: 'Child', avatarColor: '#B7791F', sortOrder: 2 },
+          {
+            displayName: 'Child',
+            avatarColor: '#B7791F',
+            birthYear: 2020,
+            birthMonth: 5,
+            birthMonthKnown: true,
+            tagKeys: ['child'],
+            sortOrder: 2,
+          },
         ],
       },
     },

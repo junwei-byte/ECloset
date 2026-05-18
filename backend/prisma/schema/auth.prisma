@@ -24,8 +24,11 @@ model User {
   version     Int      @default(1)
 
   identities  UserIdentity[]
+  refreshTokens RefreshToken[]
   memberships HouseholdMembership[]
   sentInvites HouseholdInvitation[] @relation("InvitationInviter")
+  acceptedInvites HouseholdInvitation[] @relation("InvitationAcceptor")
+  linkedFamilyMembers FamilyMember[] @relation("FamilyMemberLinkedUser")
   stateEvents GarmentStateHistory[] @relation("StateActor")
 }
 
@@ -64,20 +67,50 @@ model HouseholdMembership {
   @@index([userId])
 }
 
+model RefreshToken {
+  id             String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String    @db.Uuid
+  familyId       String
+  tokenHash      String    @unique
+  deviceLabel    String?
+  expiresAt      DateTime
+  rotatedAt      DateTime?
+  revokedAt      DateTime?
+  replacedById   String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  version        Int       @default(1)
+
+  user       User @relation(fields: [userId], references: [id])
+  replacedBy RefreshToken? @relation("RefreshTokenRotation", fields: [replacedById], references: [id])
+  replaces   RefreshToken[] @relation("RefreshTokenRotation")
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+}
+
 model HouseholdInvitation {
   id                String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
   householdId       String           @db.Uuid
   token             String           @unique
+  code              String?          @unique
   expiresAt         DateTime
   inviterUserId     String           @db.Uuid
-  inviteeIdentifier String
+  inviteeIdentifier String?
+  acceptedByUserId  String?          @db.Uuid
+  acceptedAt        DateTime?
   status            InvitationStatus @default(Pending)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
   household Household @relation(fields: [householdId], references: [id])
   inviter   User      @relation("InvitationInviter", fields: [inviterUserId], references: [id])
+  acceptedBy User?    @relation("InvitationAcceptor", fields: [acceptedByUserId], references: [id])
 
   @@index([householdId])
   @@index([inviteeIdentifier])
+  @@index([code])
+  @@index([acceptedByUserId])
 }
