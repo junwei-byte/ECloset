@@ -4,7 +4,7 @@
 
 ECloset is a family electronic wardrobe app for iOS, positioned as a lightweight household ERP and storage dispatch system rather than a fashion styling product. It helps families map physical storage spaces, register clothing assets, search inventory globally, locate where items are stored, and track state changes across the household.
 
-The primary users are families with many garments to manage, especially households with fast-growing preschool or primary-school children and women who buy or rotate clothing frequently. The product focuses on finding clothes, managing seasonal organization, handling size changes, and deciding what should be washed, lent out, kept, or decluttered.
+The primary users are households managing clothes across family members of different ages and needs. The product focuses on finding clothes, managing seasonal organization, handling size and fit changes, and deciding what should be washed, lent out, kept, or decluttered.
 
 ## Core Value
 
@@ -21,7 +21,7 @@ Family members can quickly know what clothes exist, who they belong to, what sta
 - [ ] Custom tree-based physical storage mapping, such as master bedroom -> wardrobe -> drawer A.
 - [ ] Low-friction clothing asset intake with owner, category, season, size status, lifecycle state, and current physical location.
 - [ ] Family member model that supports assigning clothes to different people in the same household.
-- [ ] Dynamic child-size tracking, including at least too large, fits, and too small states.
+- [ ] Dynamic size and fit-status tracking for household garments across family members, including states such as too large, fits, and too small where applicable.
 - [ ] Multi-dimensional global search by owner, season, category, state, size status, and storage location.
 - [ ] Search results directly show or navigate to the physical storage path for each garment.
 - [ ] Clothing state transitions covering in closet, to wash, lent out, and declutter candidate.
@@ -40,7 +40,7 @@ Family members can quickly know what clothes exist, who they belong to, what sta
 
 ## Context
 
-The product solves a household operations problem: clothing inventory grows faster than memory can track, seasonal rotation is hard, children's sizes change quickly, and family members often know an item exists but not where it is. Existing wardrobe apps often emphasize style, outfits, or personal fashion catalogs; this project instead treats garments as household assets stored in physical locations.
+The product solves a household operations problem: clothing inventory grows faster than memory can track, different family members have different categories and seasonal storage needs, sizes and fit can change over time, and family members often know an item exists but not where it is. Existing wardrobe apps often emphasize style, outfits, or personal fashion catalogs; this project instead treats garments as household assets stored in physical locations.
 
 The first implementation should support a complete ERP foundation: storage nodes, assets, family members, searchable attributes, state transitions, and cloud synchronization. The v1 client should support both iPhone and iPad because clothing browsing and storage review may benefit from the larger iPad display. The system should include a backend API because the selected product direction requires cloud sync and household sharing across multiple iOS devices.
 
@@ -52,7 +52,7 @@ The data model is central. Storage locations are a user-defined tree. Garments a
 - **Architecture**: Build iOS App plus backend API - cloud sync and household sharing require server-side identity, persistence, and synchronization.
 - **Product positioning**: Household ERP and storage dispatch first - do not let fashion styling features drive the core roadmap.
 - **Data structure**: Storage must be represented as a custom tree - fixed room/closet templates are insufficient.
-- **Domain model**: Clothing size must support dynamic fit status - especially important for children's fast size changes.
+- **Domain model**: Clothing size and fit status must support household members regardless of gender or age.
 - **Modularity**: Code should be modular, high cohesion, low coupling, and aligned with mainstream design patterns.
 - **v1 conflict handling**: Multi-device sync can use a simple deterministic policy such as last-write-wins plus state history; real-time collaborative conflict resolution is deferred.
 
@@ -67,6 +67,7 @@ The data model is central. Storage locations are a user-defined tree. Garments a
 | Model clothing as household assets | Enables search, ownership, state transitions, and location dispatch | - Pending |
 | Include full ERP foundation in v1 | User selected the Full ERP Base scope rather than a narrow inventory-only MVP | - Pending |
 | Exclude styling and outfit recommendation from v1 | Prevents scope drift away from the household operations problem | - Pending |
+| Define the target user as the household, not a gender or age group | The app manages clothes across family members with different ages and needs | - Pending |
 
 ## Evolution
 
@@ -86,4 +87,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-16 after initialization*
+*Last updated: 2026-05-16 after research clarification*
