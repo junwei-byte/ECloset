@@ -506,6 +506,88 @@ paths:
       responses:
         "501":
           $ref: "#/components/responses/Error"
+  /v1/garments/{garmentId}/images:
+    get:
+      tags: [images]
+      operationId: listGarmentImages
+      summary: List active image metadata for a garment.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GarmentId"
+      responses:
+        "200":
+          description: Active garment images.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentImagesResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [images]
+      operationId: uploadGarmentImage
+      summary: Upload a garment image through the backend.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GarmentId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Uploaded garment image metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentImage"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/images/{imageId}/archive:
+    post:
+      tags: [images]
+      operationId: archiveGarmentImage
+      summary: Archive garment image metadata.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+      responses:
+        "200":
+          description: Archived garment image metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentImage"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/images/{imageId}/primary:
+    post:
+      tags: [images]
+      operationId: setPrimaryGarmentImage
+      summary: Mark an image as primary for its garment.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+      responses:
+        "200":
+          description: Primary garment image metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentImage"
+        default:
+          $ref: "#/components/responses/Error"
   /v1/search/garments:
     get:
       tags: [search]
@@ -546,6 +628,12 @@ components:
         $ref: "#/components/schemas/UuidV7"
     GarmentId:
       name: garmentId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/UuidV7"
+    ImageId:
+      name: imageId
       in: path
       required: true
       schema:
@@ -1038,7 +1126,7 @@ components:
           enum: [TooLarge, Fits, TooSmall, Unknown]
     GarmentImage:
       type: object
-      required: [id, householdId, garmentId, objectKey, thumbnailSmallKey, thumbnailMediumKey, contentType, width, height, createdAt, updatedAt, version]
+      required: [id, householdId, garmentId, objectKey, thumbnailSmallKey, thumbnailMediumKey, contentType, width, height, sortOrder, isPrimary, lifecycleState, createdAt, updatedAt, version]
       properties:
         id:
           $ref: "#/components/schemas/UuidV7"
@@ -1058,12 +1146,29 @@ components:
           type: integer
         height:
           type: integer
+        sortOrder:
+          type: integer
+        isPrimary:
+          type: boolean
+        lifecycleState:
+          type: string
+          enum: [Active, PendingDeletion, Deleted]
         createdAt:
           $ref: "#/components/schemas/IsoDateTime"
         updatedAt:
           $ref: "#/components/schemas/IsoDateTime"
         version:
           type: integer
+    GarmentImagesResponse:
+      type: object
+      required: [garmentId, images]
+      properties:
+        garmentId:
+          $ref: "#/components/schemas/UuidV7"
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/GarmentImage"
     GarmentStateHistory:
       type: object
       required: [id, householdId, garmentId, newState, changedAt]

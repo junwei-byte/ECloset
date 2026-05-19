@@ -14,6 +14,8 @@ model GarmentImage {
   contentType        String
   width              Int
   height             Int
+  sortOrder          Int                 @default(0)
+  isPrimary          Boolean             @default(false)
   lifecycleState     ImageLifecycleState @default(Active)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
