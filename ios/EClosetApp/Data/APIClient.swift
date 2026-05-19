@@ -146,6 +146,49 @@ struct APIClient {
         try await post("/v1/garments/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
     }
 
+    func listGarmentImages(garmentId: String, accessToken: String) async throws -> GarmentImagesResponse {
+        try await get("/v1/garments/\(garmentId)/images", accessToken: accessToken)
+    }
+
+    func uploadGarmentImage(
+        garmentId: String,
+        data: Data,
+        fileName: String,
+        mimeType: String,
+        accessToken: String
+    ) async throws -> GarmentImage {
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var request = URLRequest(url: baseURL.appending(path: "/v1/garments/\(garmentId)/images"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = multipartBody(
+            boundary: boundary,
+            fieldName: "file",
+            fileName: fileName,
+            mimeType: mimeType,
+            data: data
+        )
+
+        let (responseData, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(GarmentImage.self, from: responseData)
+    }
+
+    func archiveGarmentImage(id: String, accessToken: String) async throws -> GarmentImage {
+        try await post("/v1/images/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
+    }
+
+    func setPrimaryGarmentImage(id: String, accessToken: String) async throws -> GarmentImage {
+        try await post("/v1/images/\(id)/primary", body: EmptyRequest(), accessToken: accessToken)
+    }
+
     private func get<ResponseBody: Decodable>(_ path: String, accessToken: String? = nil) async throws -> ResponseBody {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = "GET"
@@ -225,6 +268,22 @@ struct APIClient {
         }
         request.httpBody = try JSONEncoder().encode(body)
         return request
+    }
+
+    private func multipartBody(
+        boundary: String,
+        fieldName: String,
+        fileName: String,
+        mimeType: String,
+        data: Data
+    ) -> Data {
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(fileName)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+        body.append(data)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        return body
     }
 }
 
