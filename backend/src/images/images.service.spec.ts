@@ -1,0 +1,193 @@
+import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { PermissionsService } from '../households/permissions.service';
+import { ImageStorageService } from './image-storage.service';
+import { ImagesService } from './images.service';
+
+describe('ImagesService', () => {
+  it('rejects upload for cross-household garment', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+
+    await expect(service.uploadGarmentImage('admin-a', 'garment-b', testFile())).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('rejects upload when garment already has 5 active images', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+    for (let index = 0; index < 5; index += 1) {
+      prisma.__seedImage({ garmentId: 'garment-a', householdId: 'household-a' });
+    }
+
+    await expect(service.uploadGarmentImage('admin-a', 'garment-a', testFile())).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  it('marks the first active uploaded image as primary and stores keys only', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+
+    const image = await service.uploadGarmentImage('admin-a', 'garment-a', testFile());
+
+    expect(image).toMatchObject({
+      objectKey: 'objects/garment-a/original',
+      thumbnailSmallKey: 'objects/garment-a/small',
+      thumbnailMediumKey: 'objects/garment-a/medium',
+      isPrimary: true,
+      sortOrder: 0,
+    });
+    expect(image.buffer).toBeUndefined();
+    expect(prisma.garmentImage.create).toHaveBeenCalledWith({
+      data: expect.not.objectContaining({ buffer: expect.anything() }),
+    });
+  });
+
+  it('archives metadata and hides the image from normal list', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+    const image = await service.uploadGarmentImage('admin-a', 'garment-a', testFile());
+
+    await service.archiveGarmentImage('admin-a', image.id);
+
+    await expect(service.listGarmentImages('admin-a', 'garment-a')).resolves.toEqual({
+      garmentId: 'garment-a',
+      images: [],
+    });
+  });
+
+  it('allows Member role to upload and archive household garment images', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+
+    const image = await service.uploadGarmentImage('member-a', 'garment-a', testFile());
+    await expect(service.archiveGarmentImage('member-a', image.id)).resolves.toMatchObject({
+      id: image.id,
+      lifecycleState: 'Deleted',
+    });
+  });
+});
+
+function createService(prisma: ReturnType<typeof createPrismaMock>) {
+  const storage = {
+    putGarmentImage: jest.fn(async (garmentId: string) => ({
+      objectKey: `objects/${garmentId}/original`,
+      thumbnailSmallKey: `objects/${garmentId}/small`,
+      thumbnailMediumKey: `objects/${garmentId}/medium`,
+      contentType: 'image/jpeg',
+      width: 640,
+      height: 480,
+    })),
+  };
+  return new ImagesService(prisma as never, new PermissionsService(prisma as never), storage as unknown as ImageStorageService);
+}
+
+function testFile() {
+  return {
+    buffer: Buffer.from('fake-image'),
+    mimetype: 'image/jpeg',
+    originalname: 'photo.jpg',
+  };
+}
+
+function createPrismaMock() {
+  let imageSeq = 0;
+  const garments = [
+    { id: 'garment-a', householdId: 'household-a', deletedAt: null },
+    { id: 'garment-b', householdId: 'household-b', deletedAt: null },
+  ];
+  const images: any[] = [];
+
+  const mock: any = {
+    householdMembership: {
+      findFirst: jest.fn(async ({ where }: { where: any }) => {
+        const roles: Record<string, { householdId: string; role: 'Admin' | 'Member' }> = {
+          'admin-a': { householdId: 'household-a', role: 'Admin' },
+          'member-a': { householdId: 'household-a', role: 'Member' },
+          'admin-b': { householdId: 'household-b', role: 'Admin' },
+        };
+        const membership = roles[where.userId];
+        return membership
+          ? { id: `membership-${where.userId}`, householdId: membership.householdId, userId: where.userId, role: membership.role }
+          : null;
+      }),
+    },
+    garment: {
+      findUnique: jest.fn(async ({ where }: { where: any }) => garments.find((garment) => garment.id === where.id) ?? null),
+    },
+    garmentImage: {
+      findMany: jest.fn(async ({ where }: { where: any }) => images.filter((image) => matchesWhere(image, where))),
+      findUnique: jest.fn(async ({ where }: { where: any }) => images.find((image) => image.id === where.id) ?? null),
+      count: jest.fn(async ({ where }: { where: any }) => images.filter((image) => matchesWhere(image, where)).length),
+      create: jest.fn(async ({ data }: { data: any }) => {
+        const image = {
+          id: `image-${++imageSeq}`,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          deletedAt: null,
+          version: 1,
+          ...data,
+        };
+        images.push(image);
+        return { ...image };
+      }),
+      update: jest.fn(async ({ where, data }: { where: any; data: any }) => {
+        const image = images.find((item) => item.id === where.id);
+        applyData(image, data);
+        return { ...image };
+      }),
+      updateMany: jest.fn(async ({ where, data }: { where: any; data: any }) => {
+        for (const image of images.filter((item) => matchesWhere(item, where))) {
+          applyData(image, data);
+        }
+        return {};
+      }),
+    },
+    household: {
+      update: jest.fn(async () => ({})),
+    },
+    $transaction: jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback(mock)),
+    __seedImage(data: any) {
+      const image = {
+        id: `image-${++imageSeq}`,
+        objectKey: `object-${imageSeq}`,
+        thumbnailSmallKey: `small-${imageSeq}`,
+        thumbnailMediumKey: `medium-${imageSeq}`,
+        contentType: 'image/jpeg',
+        width: 1,
+        height: 1,
+        sortOrder: imageSeq,
+        isPrimary: false,
+        lifecycleState: 'Active',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        version: 1,
+        ...data,
+      };
+      images.push(image);
+      return image;
+    },
+  };
+
+  return mock;
+}
+
+function applyData(record: any, data: any) {
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'object' && value && 'increment' in value) {
+      record[key] += (value as { increment: number }).increment;
+    } else {
+      record[key] = value;
+    }
+  }
+  record.updatedAt = new Date();
+}
+
+function matchesWhere(record: any, where: any): boolean {
+  if (!where) {
+    return true;
+  }
+  return Object.entries(where).every(([key, value]) => record[key] === value);
+}
