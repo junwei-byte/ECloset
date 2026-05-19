@@ -46,6 +46,20 @@ export class PermissionsService {
       canManageGarmentState: true,
     };
   }
+
+  async assertResourceAccess<T extends { householdId: string; deletedAt?: Date | null }>(
+    userId: string,
+    resource: T | null,
+  ): Promise<T> {
+    const membership = await this.requireMembership(userId);
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found.');
+    }
+    if (resource.householdId !== membership.householdId) {
+      throw new ForbiddenException('Resource belongs to another household.');
+    }
+    return resource;
+  }
 }
 
 function prismaAny(prisma: PrismaService): any {
