@@ -134,9 +134,13 @@ export class StorageNodesService {
         storageNodeId: node.id,
         deletedAt: null,
       },
+      include: {
+        familyMember: true,
+        storageNode: true,
+      },
       orderBy: [{ createdAt: 'desc' }],
     });
-    return { storageNodeId: node.id, garments };
+    return { storageNodeId: node.id, garments: garments.map(toDirectGarmentResponse) };
   }
 
   private async getAccessibleNode(userId: string, storageNodeId: string): Promise<StorageNodeRecord> {
@@ -320,6 +324,26 @@ function countsForNode(
   const directGarmentCount = garments.filter((garment) => garment.storageNodeId === node.id).length;
   const subtreeGarmentCount = garments.filter((garment) => subtreeIds.has(garment.storageNodeId)).length;
   return { directGarmentCount, subtreeGarmentCount };
+}
+
+function toDirectGarmentResponse(garment: any) {
+  return {
+    id: garment.id,
+    householdId: garment.householdId,
+    familyMemberId: garment.familyMemberId,
+    storageNodeId: garment.storageNodeId,
+    name: garment.name,
+    categoryKey: garment.categoryKey,
+    seasonKeys: garment.seasonKeys,
+    sizeNote: garment.sizeNote,
+    fitStatus: garment.fitStatus,
+    currentState: garment.currentState,
+    ownerDisplayName: garment.familyMember?.displayName ?? '',
+    storageFullPath: garment.storageNode?.fullPath ?? '',
+    createdAt: garment.createdAt,
+    updatedAt: garment.updatedAt,
+    version: garment.version,
+  };
 }
 
 function prismaAny(prisma: PrismaService | any): any {

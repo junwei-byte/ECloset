@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PermissionsService } from '../households/permissions.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { SaveFamilyMemberDto } from './dto';
@@ -49,6 +49,16 @@ export class FamilyMembersService {
   async archive(userId: string, familyMemberId: string) {
     const membership = await this.permissions.requireAdmin(userId);
     await this.ensureMemberInHousehold(familyMemberId, membership.householdId);
+    const activeGarmentCount = await prismaAny(this.prisma).garment.count({
+      where: {
+        householdId: membership.householdId,
+        familyMemberId,
+        deletedAt: null,
+      },
+    });
+    if (activeGarmentCount > 0) {
+      throw new ConflictException('Archive or transfer active garments before archiving this family member.');
+    }
     const member = await prismaAny(this.prisma).familyMember.update({
       where: { id: familyMemberId },
       data: { archivedAt: new Date(), deletedAt: new Date() },

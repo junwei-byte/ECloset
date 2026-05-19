@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { PermissionsService } from '../households/permissions.service';
 import { FamilyMembersService } from './family-members.service';
 
@@ -31,6 +31,18 @@ describe('FamilyMembersService', () => {
     await expect(service.create('user-1', { displayName: 'Child', birthMonthKnown: false })).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  it('blocks archive when active garments reference the member', async () => {
+    const prisma = createPrismaMock('Admin');
+    prisma.garment.count.mockResolvedValueOnce(1);
+    const service = new FamilyMembersService(prisma as never, new PermissionsService(prisma as never));
+    const member = await service.create('user-1', {
+      displayName: 'Child',
+      birthMonthKnown: false,
+    });
+
+    await expect(service.archive('user-1', member.id)).rejects.toBeInstanceOf(ConflictException);
   });
 });
 
@@ -65,6 +77,9 @@ function createPrismaMock(role: 'Admin' | 'Member') {
     },
     household: {
       update: jest.fn(async () => ({})),
+    },
+    garment: {
+      count: jest.fn(async () => 0),
     },
   };
 }
