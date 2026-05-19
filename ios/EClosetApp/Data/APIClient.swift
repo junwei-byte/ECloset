@@ -94,6 +94,38 @@ struct APIClient {
         try await get("/v1/sync/bootstrap", accessToken: accessToken)
     }
 
+    func listStorageNodes(accessToken: String) async throws -> [StorageNode] {
+        try await get("/v1/storage-nodes", accessToken: accessToken)
+    }
+
+    func createStorageNode(_ request: CreateStorageNodeRequest, accessToken: String) async throws -> StorageNode {
+        try await post("/v1/storage-nodes", body: request, accessToken: accessToken)
+    }
+
+    func updateStorageNode(
+        id: String,
+        request: UpdateStorageNodeRequest,
+        accessToken: String
+    ) async throws -> StorageNode {
+        try await patch("/v1/storage-nodes/\(id)", body: request, accessToken: accessToken)
+    }
+
+    func moveStorageNode(
+        id: String,
+        request: MoveStorageNodeRequest,
+        accessToken: String
+    ) async throws -> StorageNode {
+        try await post("/v1/storage-nodes/\(id)/commands/move", body: request, accessToken: accessToken)
+    }
+
+    func archiveStorageNode(id: String, accessToken: String) async throws -> StorageNode {
+        try await post("/v1/storage-nodes/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
+    }
+
+    func listStorageNodeGarments(id: String, accessToken: String) async throws -> StorageNodeDirectGarmentsResponse {
+        try await get("/v1/storage-nodes/\(id)/garments", accessToken: accessToken)
+    }
+
     private func get<ResponseBody: Decodable>(_ path: String, accessToken: String? = nil) async throws -> ResponseBody {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = "GET"

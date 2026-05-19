@@ -103,6 +103,8 @@ struct RootShellView: View {
                 sessionStore: sessionStore,
                 canManageMembers: sessionStore.bootstrap?.permissions?.canManageMembers ?? false
             )
+        case .storage:
+            StorageRootView(apiClient: apiClient, sessionStore: sessionStore)
         default:
             PlaceholderModuleView(section: section)
         }
