@@ -282,18 +282,125 @@ paths:
   /v1/storage-nodes:
     get:
       tags: [storage-nodes]
-      summary: Storage node resource endpoint placeholder.
+      operationId: listStorageNodes
+      summary: List active storage nodes for the current household.
+      security:
+        - bearerAuth: []
       responses:
-        "501":
+        "200":
+          description: Active storage nodes ordered by sortOrder then createdAt.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StorageNode"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [storage-nodes]
+      operationId: createStorageNode
+      summary: Create a top-level or child storage node.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStorageNodeRequest"
+      responses:
+        "201":
+          description: Created storage node.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageNode"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/storage-nodes/{storageNodeId}:
+    patch:
+      tags: [storage-nodes]
+      operationId: updateStorageNode
+      summary: Rename or reorder a storage node.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/StorageNodeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStorageNodeRequest"
+      responses:
+        "200":
+          description: Updated storage node.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageNode"
+        default:
           $ref: "#/components/responses/Error"
   /v1/storage-nodes/{storageNodeId}/commands/move:
     post:
       tags: [storage-nodes]
-      summary: Command endpoint placeholder for moving a storage subtree.
+      operationId: moveStorageNode
+      summary: Move a storage subtree under a different parent.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/StorageNodeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveStorageNodeRequest"
+      responses:
+        "200":
+          description: Moved storage node with refreshed path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageNode"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/storage-nodes/{storageNodeId}/archive:
+    post:
+      tags: [storage-nodes]
+      operationId: archiveStorageNode
+      summary: Archive an empty storage subtree.
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/StorageNodeId"
       responses:
-        "501":
+        "200":
+          description: Archived storage node.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageNode"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/storage-nodes/{storageNodeId}/garments:
+    get:
+      tags: [storage-nodes]
+      operationId: listStorageNodeGarments
+      summary: List direct active garments in one storage node.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/StorageNodeId"
+      responses:
+        "200":
+          description: Direct garments for the storage node.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageNodeDirectGarmentsResponse"
+        default:
           $ref: "#/components/responses/Error"
   /v1/garments:
     post:
@@ -653,7 +760,7 @@ components:
             - "null"
     StorageNode:
       type: object
-      required: [id, householdId, name, fullPath, pathDepth, createdAt, updatedAt, version]
+      required: [id, householdId, name, fullPath, pathDepth, sortOrder, directGarmentCount, subtreeGarmentCount, createdAt, updatedAt, version]
       properties:
         id:
           $ref: "#/components/schemas/UuidV7"
@@ -669,12 +776,70 @@ components:
           type: string
         pathDepth:
           type: integer
+        sortOrder:
+          type: integer
+        counts:
+          $ref: "#/components/schemas/StorageNodeCounts"
+        directGarmentCount:
+          type: integer
+        subtreeGarmentCount:
+          type: integer
         createdAt:
           $ref: "#/components/schemas/IsoDateTime"
         updatedAt:
           $ref: "#/components/schemas/IsoDateTime"
         version:
           type: integer
+    StorageNodeCounts:
+      type: object
+      required: [directGarmentCount, subtreeGarmentCount]
+      properties:
+        directGarmentCount:
+          type: integer
+        subtreeGarmentCount:
+          type: integer
+    CreateStorageNodeRequest:
+      type: object
+      required: [name]
+      properties:
+        parentId:
+          anyOf:
+            - $ref: "#/components/schemas/UuidV7"
+            - type: "null"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        sortOrder:
+          type: integer
+    UpdateStorageNodeRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        sortOrder:
+          type: integer
+    MoveStorageNodeRequest:
+      type: object
+      properties:
+        parentId:
+          anyOf:
+            - $ref: "#/components/schemas/UuidV7"
+            - type: "null"
+        sortOrder:
+          type: integer
+    StorageNodeDirectGarmentsResponse:
+      type: object
+      required: [storageNodeId, garments]
+      properties:
+        storageNodeId:
+          $ref: "#/components/schemas/UuidV7"
+        garments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Garment"
     Garment:
       type: object
       required: [id, householdId, familyMemberId, storageNodeId, name, categoryKey, seasonKeys, fitStatus, currentState, createdAt, updatedAt, version]
