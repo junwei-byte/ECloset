@@ -7,7 +7,7 @@ struct StorageRootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var nodes: [StorageNode] = []
     @State private var selectedNodeID: String?
-    @State private var directGarments: [StorageDirectGarment] = []
+    @State private var directGarments: [Garment] = []
     @State private var activeSheet: StorageSheet?
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -84,6 +84,7 @@ struct StorageRootView: View {
                             node: selectedNode,
                             childLocations: childLocations(for: selectedNode),
                             directGarments: directGarments,
+                            onAddGarment: { activeSheet = .addGarment(storageNodeId: selectedNode.id) },
                             onAddChild: { activeSheet = .add(parentId: selectedNode.id) },
                             onRename: { activeSheet = .rename(selectedNode) },
                             onMove: { activeSheet = .move(selectedNode) },
@@ -132,6 +133,7 @@ struct StorageRootView: View {
                         node: selectedNode,
                         childLocations: childLocations(for: selectedNode),
                         directGarments: [],
+                        onAddGarment: { activeSheet = .addGarment(storageNodeId: selectedNode.id) },
                         onAddChild: { activeSheet = .add(parentId: selectedNode.id) },
                         onRename: { activeSheet = .rename(selectedNode) },
                         onMove: { activeSheet = .move(selectedNode) },
@@ -170,7 +172,7 @@ struct StorageRootView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(garment.name)
-                            Text("\(garment.fitStatus) · \(garment.currentState)")
+                            Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -208,6 +210,15 @@ struct StorageRootView: View {
             }
         case .move(let node):
             StorageMoveView(node: node, nodes: nodes, apiClient: apiClient, sessionStore: sessionStore) {
+                Task { await load() }
+            }
+        case .addGarment(let storageNodeId):
+            GarmentFormView(
+                mode: .create,
+                preselectedStorageNodeId: storageNodeId,
+                apiClient: apiClient,
+                sessionStore: sessionStore
+            ) { _ in
                 Task { await load() }
             }
         }
@@ -270,12 +281,14 @@ private enum StorageSheet: Identifiable {
     case add(parentId: String?)
     case rename(StorageNode)
     case move(StorageNode)
+    case addGarment(storageNodeId: String)
 
     var id: String {
         switch self {
         case .add(let parentId): "add-\(parentId ?? "root")"
         case .rename(let node): "rename-\(node.id)"
         case .move(let node): "move-\(node.id)"
+        case .addGarment(let storageNodeId): "add-garment-\(storageNodeId)"
         }
     }
 }

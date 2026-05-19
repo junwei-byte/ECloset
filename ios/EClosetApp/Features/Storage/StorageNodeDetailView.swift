@@ -3,7 +3,8 @@ import SwiftUI
 struct StorageNodeDetailView: View {
     let node: StorageNode
     let childLocations: [StorageNode]
-    let directGarments: [StorageDirectGarment]
+    let directGarments: [Garment]
+    let onAddGarment: () -> Void
     let onAddChild: () -> Void
     let onRename: () -> Void
     let onMove: () -> Void
@@ -25,6 +26,7 @@ struct StorageNodeDetailView: View {
             }
 
             Section("Actions") {
+                Button("Add Garment", systemImage: "plus") { onAddGarment() }
                 Button("Add Child Location", systemImage: "plus") { onAddChild() }
                 Button("Rename Location", systemImage: "pencil") { onRename() }
                 Button("Move Location", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { onMove() }
@@ -55,7 +57,7 @@ struct StorageNodeDetailView: View {
                     ForEach(directGarments) { garment in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(garment.name)
-                            Text("\(garment.fitStatus) · \(garment.currentState)")
+                            Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

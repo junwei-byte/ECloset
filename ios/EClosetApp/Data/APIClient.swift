@@ -126,6 +126,26 @@ struct APIClient {
         try await get("/v1/storage-nodes/\(id)/garments", accessToken: accessToken)
     }
 
+    func listRecentGarments(accessToken: String) async throws -> GarmentRecentListResponse {
+        try await get("/v1/garments/recent", accessToken: accessToken)
+    }
+
+    func getGarment(id: String, accessToken: String) async throws -> Garment {
+        try await get("/v1/garments/\(id)", accessToken: accessToken)
+    }
+
+    func createGarment(_ request: SaveGarmentRequest, accessToken: String) async throws -> Garment {
+        try await post("/v1/garments", body: request, accessToken: accessToken)
+    }
+
+    func updateGarment(id: String, request: SaveGarmentRequest, accessToken: String) async throws -> Garment {
+        try await patch("/v1/garments/\(id)", body: request, accessToken: accessToken)
+    }
+
+    func archiveGarment(id: String, accessToken: String) async throws -> Garment {
+        try await post("/v1/garments/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
+    }
+
     private func get<ResponseBody: Decodable>(_ path: String, accessToken: String? = nil) async throws -> ResponseBody {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = "GET"

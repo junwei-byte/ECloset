@@ -105,8 +105,8 @@ struct RootShellView: View {
             )
         case .storage:
             StorageRootView(apiClient: apiClient, sessionStore: sessionStore)
-        default:
-            PlaceholderModuleView(section: section)
+        case .garments:
+            GarmentsRecentListView(apiClient: apiClient, sessionStore: sessionStore)
         }
     }
 }

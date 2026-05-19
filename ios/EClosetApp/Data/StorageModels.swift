@@ -33,21 +33,5 @@ struct MoveStorageNodeRequest: Encodable {
 
 struct StorageNodeDirectGarmentsResponse: Decodable, Equatable {
     let storageNodeId: String
-    let garments: [StorageDirectGarment]
-}
-
-struct StorageDirectGarment: Decodable, Equatable, Identifiable {
-    let id: String
-    let householdId: String
-    let familyMemberId: String
-    let storageNodeId: String
-    let name: String
-    let categoryKey: String
-    let seasonKeys: [String]
-    let sizeNote: String?
-    let fitStatus: String
-    let currentState: String
-    let createdAt: Date
-    let updatedAt: Date
-    let version: Int
+    let garments: [Garment]
 }

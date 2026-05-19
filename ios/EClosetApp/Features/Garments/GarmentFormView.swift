@@ -1,0 +1,216 @@
+import SwiftUI
+
+struct GarmentFormView: View {
+    enum Mode {
+        case create
+        case edit(Garment)
+
+        var title: String {
+            switch self {
+            case .create: "Add Garment"
+            case .edit: "Edit Garment"
+            }
+        }
+    }
+
+    let mode: Mode
+    let preselectedStorageNodeId: String?
+    let apiClient: APIClient
+    @ObservedObject var sessionStore: SessionStore
+    let onSaved: (Garment) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var familyMembers: [FamilyMember] = []
+    @State private var storageNodes: [StorageNode] = []
+    @State private var name: String
+    @State private var familyMemberId: String?
+    @State private var categoryKey: String?
+    @State private var seasonKeys: Set<String>
+    @State private var storageNodeId: String?
+    @State private var currentState: GarmentLifecycleState
+    @State private var fitStatus: GarmentFitStatus
+    @State private var sizeNote: String
+    @State private var errorMessage: String?
+    @State private var isSaving = false
+
+    init(
+        mode: Mode,
+        preselectedStorageNodeId: String?,
+        apiClient: APIClient,
+        sessionStore: SessionStore,
+        onSaved: @escaping (Garment) -> Void
+    ) {
+        self.mode = mode
+        self.preselectedStorageNodeId = preselectedStorageNodeId
+        self.apiClient = apiClient
+        self.sessionStore = sessionStore
+        self.onSaved = onSaved
+
+        switch mode {
+        case .create:
+            _name = State(initialValue: "")
+            _familyMemberId = State(initialValue: nil)
+            _categoryKey = State(initialValue: DefaultDictionaries.categories.first?.id)
+            _seasonKeys = State(initialValue: [])
+            _storageNodeId = State(initialValue: preselectedStorageNodeId)
+            _currentState = State(initialValue: .inCloset)
+            _fitStatus = State(initialValue: .unknown)
+            _sizeNote = State(initialValue: "")
+        case .edit(let garment):
+            _name = State(initialValue: garment.name)
+            _familyMemberId = State(initialValue: garment.familyMemberId)
+            _categoryKey = State(initialValue: garment.categoryKey)
+            _seasonKeys = State(initialValue: Set(garment.seasonKeys))
+            _storageNodeId = State(initialValue: garment.storageNodeId)
+            _currentState = State(initialValue: garment.currentState)
+            _fitStatus = State(initialValue: garment.fitStatus)
+            _sizeNote = State(initialValue: garment.sizeNote ?? "")
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Garment name", text: $name)
+                    .textInputAutocapitalization(.words)
+
+                Picker("Owner", selection: $familyMemberId) {
+                    Text("Select owner").tag(String?.none)
+                    ForEach(familyMembers) { member in
+                        Text(member.displayName).tag(Optional(member.id))
+                    }
+                }
+
+                Picker("Category", selection: $categoryKey) {
+                    Text("Select category").tag(String?.none)
+                    ForEach(DefaultDictionaries.categories) { category in
+                        Text(category.label).tag(Optional(category.id))
+                    }
+                }
+
+                Picker("Storage location", selection: $storageNodeId) {
+                    Text("Select location").tag(String?.none)
+                    ForEach(storageNodes) { node in
+                        Text(node.fullPath).tag(Optional(node.id))
+                    }
+                }
+            }
+
+            Section("Seasons") {
+                ForEach(DefaultDictionaries.seasons) { season in
+                    Toggle(season.label, isOn: seasonBinding(season.id))
+                }
+            }
+
+            Section {
+                Picker("State", selection: $currentState) {
+                    ForEach(DefaultDictionaries.garmentStates) { entry in
+                        let state = GarmentLifecycleState.fromDictionaryId(entry.id)
+                        Text(entry.label).tag(state)
+                    }
+                }
+
+                Picker("Fit", selection: $fitStatus) {
+                    ForEach(DefaultDictionaries.fitStatuses) { entry in
+                        let status = GarmentFitStatus.fromDictionaryId(entry.id)
+                        Text(entry.label).tag(status)
+                    }
+                }
+
+                TextField("Size note", text: $sizeNote, axis: .vertical)
+                    .lineLimit(2...4)
+            }
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .navigationTitle(mode.title)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    Task { await save() }
+                }
+                .disabled(!canSave || isSaving)
+            }
+        }
+        .task {
+            await loadPickers()
+        }
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        familyMemberId != nil &&
+        categoryKey != nil &&
+        !seasonKeys.isEmpty &&
+        storageNodeId != nil
+    }
+
+    private func seasonBinding(_ id: String) -> Binding<Bool> {
+        Binding {
+            seasonKeys.contains(id)
+        } set: { isSelected in
+            if isSelected {
+                seasonKeys.insert(id)
+            } else {
+                seasonKeys.remove(id)
+            }
+        }
+    }
+
+    private func loadPickers() async {
+        guard let accessToken = sessionStore.bearerToken() else { return }
+        do {
+            async let members = apiClient.listFamilyMembers(accessToken: accessToken)
+            async let locations = apiClient.listStorageNodes(accessToken: accessToken)
+            familyMembers = try await members
+            storageNodes = try await locations
+        } catch {
+            errorMessage = "Could not load form options. Check the connection and try again."
+        }
+    }
+
+    private func save() async {
+        guard let accessToken = sessionStore.bearerToken(),
+              let familyMemberId,
+              let categoryKey,
+              let storageNodeId else {
+            return
+        }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+
+        let request = SaveGarmentRequest(
+            name: name,
+            familyMemberId: familyMemberId,
+            categoryKey: categoryKey,
+            seasonKeys: Array(seasonKeys).sorted(),
+            storageNodeId: storageNodeId,
+            currentState: currentState,
+            sizeNote: sizeNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : sizeNote,
+            fitStatus: fitStatus
+        )
+
+        do {
+            let garment: Garment
+            switch mode {
+            case .create:
+                garment = try await apiClient.createGarment(request, accessToken: accessToken)
+            case .edit(let existing):
+                garment = try await apiClient.updateGarment(id: existing.id, request: request, accessToken: accessToken)
+            }
+            onSaved(garment)
+            dismiss()
+        } catch {
+            errorMessage = "Could not save. Check the connection and try again."
+        }
+    }
+}
