@@ -12,6 +12,9 @@ export type FixtureHousehold = {
   memberMembershipId: string;
   knownBirthMemberId: string;
   unknownBirthMemberId: string;
+  topLevelStorageNodeId: string;
+  childStorageNodeId: string;
+  directGarmentId: string;
   activeInviteCode: string;
   expiredInviteCode: string;
   usedInviteCode: string;
@@ -28,6 +31,12 @@ type PrismaLike = {
     create: (args: unknown) => Promise<{ id: string }>;
   };
   familyMember: {
+    create: (args: unknown) => Promise<{ id: string }>;
+  };
+  storageNode: {
+    create: (args: unknown) => Promise<{ id: string }>;
+  };
+  garment: {
     create: (args: unknown) => Promise<{ id: string }>;
   };
   householdInvitation: {
@@ -109,6 +118,35 @@ async function createFixtureHousehold(
       tagKeys: ['adult'],
     },
   });
+  const topLevelStorageNode = await prisma.storageNode.create({
+    data: {
+      householdId: household.id,
+      name: `Wardrobe ${suffix}`,
+      fullPath: `Wardrobe ${suffix}`,
+      pathDepth: 0,
+    },
+  });
+  const childStorageNode = await prisma.storageNode.create({
+    data: {
+      householdId: household.id,
+      parentId: topLevelStorageNode.id,
+      name: `Drawer ${suffix}`,
+      fullPath: `Wardrobe ${suffix} / Drawer ${suffix}`,
+      pathDepth: 1,
+    },
+  });
+  const directGarment = await prisma.garment.create({
+    data: {
+      householdId: household.id,
+      familyMemberId: knownBirthMember.id,
+      storageNodeId: childStorageNode.id,
+      name: `T-shirt ${suffix}`,
+      categoryKey: 'tops',
+      seasonKeys: ['spring'],
+      fitStatus: 'Fits',
+      currentState: 'InCloset',
+    },
+  });
 
   await prisma.householdInvitation.create({
     data: {
@@ -152,6 +190,9 @@ async function createFixtureHousehold(
     memberMembershipId: memberMembership.id,
     knownBirthMemberId: knownBirthMember.id,
     unknownBirthMemberId: unknownBirthMember.id,
+    topLevelStorageNodeId: topLevelStorageNode.id,
+    childStorageNodeId: childStorageNode.id,
+    directGarmentId: directGarment.id,
     activeInviteCode: `ACT${suffix}24`,
     expiredInviteCode: `EXP${suffix}24`,
     usedInviteCode: `USD${suffix}24`,
