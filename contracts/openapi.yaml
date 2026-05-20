@@ -591,9 +591,72 @@ paths:
   /v1/search/garments:
     get:
       tags: [search]
-      summary: Garment search endpoint placeholder.
+      operationId: searchGarments
+      summary: Search household garments by keyword and structured filters.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+          description: Case-insensitive partial keyword over garment name, size note, and fixed category/season/state/fit keys or labels. Does not search owner name or physical path.
+        - name: ownerId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UuidV7"
+        - name: categoryKey
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: seasonKeys
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          description: Multiple selected seasons combine with OR within the season dimension.
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [InCloset, ToWash, LentOut, DeclutterCandidate]
+        - name: fitStatus
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [TooLarge, Fits, TooSmall, Unknown]
+        - name: storageNodeId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UuidV7"
+          description: Filters garments assigned directly to this storage node.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
-        "501":
+        "200":
+          description: Search results sorted by physical path then stable garment ordering.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentSearchResponse"
+        default:
           $ref: "#/components/responses/Error"
   /v1/garments/{garmentId}/commands/state-transition:
     post:
@@ -1077,6 +1140,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Garment"
+    GarmentSearchResponse:
+      type: object
+      required: [garments, total]
+      properties:
+        garments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Garment"
+        total:
+          type: integer
+          minimum: 0
     CreateGarmentRequest:
       type: object
       required: [name, familyMemberId, categoryKey, seasonKeys, storageNodeId, currentState]
