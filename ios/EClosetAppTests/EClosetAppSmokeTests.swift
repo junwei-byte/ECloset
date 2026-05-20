@@ -20,6 +20,12 @@ final class EClosetAppSmokeTests: XCTestCase {
         XCTAssertNotNil(view)
     }
 
+    func testInventorySearchCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = InventorySearchView(apiClient: .preview, sessionStore: sessionStore)
+        XCTAssertNotNil(view)
+    }
+
     func testGarmentFormCanBeConstructed() {
         let sessionStore = SessionStore(apiClient: .preview)
         let view = GarmentFormView(

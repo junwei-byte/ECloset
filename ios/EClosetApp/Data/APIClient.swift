@@ -130,6 +130,42 @@ struct APIClient {
         try await get("/v1/garments/recent", accessToken: accessToken)
     }
 
+    func searchGarments(query: GarmentSearchQuery, accessToken: String) async throws -> GarmentSearchResponse {
+        try await get(searchGarmentsURL(query: query), accessToken: accessToken)
+    }
+
+    func searchGarmentsURL(query: GarmentSearchQuery) -> URL {
+        var components = URLComponents(url: baseURL.appending(path: "/v1/search/garments"), resolvingAgainstBaseURL: false)!
+        var queryItems: [URLQueryItem] = []
+
+        let keyword = query.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !keyword.isEmpty {
+            queryItems.append(URLQueryItem(name: "q", value: keyword))
+        }
+        if let ownerId = query.ownerId {
+            queryItems.append(URLQueryItem(name: "ownerId", value: ownerId))
+        }
+        if let categoryKey = query.categoryKey {
+            queryItems.append(URLQueryItem(name: "categoryKey", value: categoryKey))
+        }
+        for seasonKey in query.seasonKeys.sorted() {
+            queryItems.append(URLQueryItem(name: "seasonKeys", value: seasonKey))
+        }
+        if let state = query.state {
+            queryItems.append(URLQueryItem(name: "state", value: state.rawValue))
+        }
+        if let fitStatus = query.fitStatus {
+            queryItems.append(URLQueryItem(name: "fitStatus", value: fitStatus.rawValue))
+        }
+        if let storageNodeId = query.storageNodeId {
+            queryItems.append(URLQueryItem(name: "storageNodeId", value: storageNodeId))
+        }
+        queryItems.append(URLQueryItem(name: "limit", value: String(query.limit)))
+
+        components.queryItems = queryItems
+        return components.url!
+    }
+
     func getGarment(id: String, accessToken: String) async throws -> Garment {
         try await get("/v1/garments/\(id)", accessToken: accessToken)
     }
@@ -190,7 +226,11 @@ struct APIClient {
     }
 
     private func get<ResponseBody: Decodable>(_ path: String, accessToken: String? = nil) async throws -> ResponseBody {
-        var request = URLRequest(url: baseURL.appending(path: path))
+        try await get(baseURL.appending(path: path), accessToken: accessToken)
+    }
+
+    private func get<ResponseBody: Decodable>(_ url: URL, accessToken: String? = nil) async throws -> ResponseBody {
+        var request = URLRequest(url: url)
         request.httpMethod = "GET"
         if let accessToken {
             request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
