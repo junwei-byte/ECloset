@@ -10,6 +10,7 @@ struct InventorySearchView: View {
     @State private var total = 0
     @State private var selectedGarment: Garment?
     @State private var selectedStorageNodeID: String?
+    @State private var storageRoute: StorageRoute?
     @State private var isShowingFilters = false
     @State private var isShowingAddGarment = false
     @State private var isLoading = false
@@ -66,6 +67,9 @@ struct InventorySearchView: View {
                     scheduleSearch(delayNanoseconds: 0)
                 }
             }
+        }
+        .navigationDestination(item: $storageRoute) { route in
+            StorageRootView(apiClient: apiClient, sessionStore: sessionStore, initialSelectedNodeID: route.id)
         }
         .onAppear {
             loadCachedSnapshot()
@@ -177,8 +181,7 @@ struct InventorySearchView: View {
                 garment: garment,
                 onOpenDetail: { selectedGarment = garment },
                 onOpenStorage: {
-                    selectedStorageNodeID = garment.storageNodeId
-                    selectedGarment = nil
+                    openStorageLocation(garment.storageNodeId)
                 }
             )
         }
@@ -209,7 +212,7 @@ struct InventorySearchView: View {
                     scheduleSearch(delayNanoseconds: 0)
                 }
             }
-        } else if let selectedStorageNode {
+        } else if let selectedStorageNodeID, let selectedStorageNode {
             List {
                 Section("Selected Location") {
                     Text(selectedStorageNode.fullPath)
@@ -217,6 +220,13 @@ struct InventorySearchView: View {
                     Text("\(selectedStorageNode.directGarmentCount) direct garments · \(selectedStorageNode.subtreeGarmentCount) total garments")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                }
+                Section {
+                    NavigationLink {
+                        StorageRootView(apiClient: apiClient, sessionStore: sessionStore, initialSelectedNodeID: selectedStorageNodeID)
+                    } label: {
+                        Label("Open Storage Location", systemImage: "archivebox")
+                    }
                 }
             }
             .listStyle(.insetGrouped)
@@ -283,6 +293,14 @@ struct InventorySearchView: View {
         selectedStorageNodeID = nil
     }
 
+    private func openStorageLocation(_ storageNodeID: String) {
+        selectedStorageNodeID = storageNodeID
+        selectedGarment = nil
+        if horizontalSizeClass != .regular {
+            storageRoute = StorageRoute(id: storageNodeID)
+        }
+    }
+
     private func loadCachedSnapshot() {
         guard results.isEmpty, let cachedGarments = sessionStore.bootstrap?.recentGarments, !cachedGarments.isEmpty else {
             return
@@ -317,4 +335,8 @@ struct InventorySearchView: View {
             errorMessage = "Could not load search results. Check the connection and try again."
         }
     }
+}
+
+private struct StorageRoute: Identifiable, Hashable {
+    let id: String
 }

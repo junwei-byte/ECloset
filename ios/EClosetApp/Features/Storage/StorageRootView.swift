@@ -3,6 +3,7 @@ import SwiftUI
 struct StorageRootView: View {
     let apiClient: APIClient
     @ObservedObject var sessionStore: SessionStore
+    let initialSelectedNodeID: String?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var nodes: [StorageNode] = []
@@ -13,6 +14,13 @@ struct StorageRootView: View {
     @State private var errorMessage: String?
     @State private var showingDeleteConfirmation = false
     @State private var showingBlockedDelete = false
+    @State private var didApplyInitialSelection = false
+
+    init(apiClient: APIClient, sessionStore: SessionStore, initialSelectedNodeID: String? = nil) {
+        self.apiClient = apiClient
+        self.sessionStore = sessionStore
+        self.initialSelectedNodeID = initialSelectedNodeID
+    }
 
     var body: some View {
         Group {
@@ -249,9 +257,7 @@ struct StorageRootView: View {
             let bootstrap = try await apiClient.bootstrap(accessToken: accessToken)
             sessionStore.updateBootstrap(bootstrap)
             nodes = bootstrap.storageNodes
-            if selectedNodeID == nil {
-                selectedNodeID = nodes.first?.id
-            }
+            ensureSelectedNode()
             if let selectedNode {
                 await loadDirectGarments(for: selectedNode)
             } else {
@@ -267,9 +273,7 @@ struct StorageRootView: View {
             return
         }
         nodes = cachedNodes
-        if selectedNodeID == nil {
-            selectedNodeID = cachedNodes.first?.id
-        }
+        ensureSelectedNode()
     }
 
     private func loadDirectGarments(for node: StorageNode) async {
@@ -279,6 +283,21 @@ struct StorageRootView: View {
         } catch {
             directGarments = []
         }
+    }
+
+    private func ensureSelectedNode() {
+        if !didApplyInitialSelection,
+           let initialSelectedNodeID,
+           nodes.contains(where: { $0.id == initialSelectedNodeID }) {
+            selectedNodeID = initialSelectedNodeID
+            didApplyInitialSelection = true
+        }
+
+        if let selectedNodeID, nodes.contains(where: { $0.id == selectedNodeID }) {
+            return
+        }
+
+        selectedNodeID = nodes.first?.id
     }
 
     private func archiveSelectedNode() async {

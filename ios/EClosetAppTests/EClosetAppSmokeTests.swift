@@ -14,6 +14,12 @@ final class EClosetAppSmokeTests: XCTestCase {
         XCTAssertNotNil(view)
     }
 
+    func testStorageRootInitialSelectionCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = StorageRootView(apiClient: .preview, sessionStore: sessionStore, initialSelectedNodeID: "storage-1")
+        XCTAssertNotNil(view)
+    }
+
     func testGarmentRecentListCanBeConstructed() {
         let sessionStore = SessionStore(apiClient: .preview)
         let view = GarmentsRecentListView(apiClient: .preview, sessionStore: sessionStore)
