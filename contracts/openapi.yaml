@@ -661,11 +661,59 @@ paths:
   /v1/garments/{garmentId}/commands/state-transition:
     post:
       tags: [state-transitions]
-      summary: Command endpoint placeholder for garment state transitions.
+      operationId: transitionGarmentState
+      summary: Move a garment to another lifecycle state and record audit history.
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/GarmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransitionGarmentStateRequest"
       responses:
-        "501":
+        "200":
+          description: Updated garment and recent state history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentStateTransitionResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/garments/{garmentId}/state-history:
+    get:
+      tags: [state-transitions]
+      operationId: listGarmentStateHistory
+      summary: List garment lifecycle state history.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GarmentId"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Garment state history timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentStateHistoryResponse"
+        default:
           $ref: "#/components/responses/Error"
   /v1/sync/metadata:
     get:
@@ -1206,6 +1254,18 @@ components:
         fitStatus:
           type: string
           enum: [TooLarge, Fits, TooSmall, Unknown]
+    TransitionGarmentStateRequest:
+      type: object
+      required: [newState]
+      properties:
+        newState:
+          type: string
+          enum: [InCloset, ToWash, LentOut, DeclutterCandidate]
+        note:
+          type:
+            - string
+            - "null"
+          maxLength: 500
     GarmentImage:
       type: object
       required: [id, householdId, garmentId, objectKey, thumbnailSmallKey, thumbnailMediumKey, contentType, width, height, sortOrder, isPrimary, lifecycleState, createdAt, updatedAt, version]
@@ -1253,7 +1313,7 @@ components:
             $ref: "#/components/schemas/GarmentImage"
     GarmentStateHistory:
       type: object
-      required: [id, householdId, garmentId, newState, changedAt]
+      required: [id, householdId, garmentId, newState, actorDisplayName, changedAt]
       properties:
         id:
           $ref: "#/components/schemas/UuidV7"
@@ -1265,14 +1325,52 @@ components:
           type:
             - string
             - "null"
+          enum: [InCloset, ToWash, LentOut, DeclutterCandidate, null]
         newState:
           type: string
+          enum: [InCloset, ToWash, LentOut, DeclutterCandidate]
         actorUserId:
           anyOf:
             - $ref: "#/components/schemas/UuidV7"
             - type: "null"
+        actorDisplayName:
+          type: string
+        note:
+          type:
+            - string
+            - "null"
         changedAt:
           $ref: "#/components/schemas/IsoDateTime"
+    GarmentStateTransitionResponse:
+      type: object
+      required: [garment, recentHistory, total, hasMore]
+      properties:
+        garment:
+          $ref: "#/components/schemas/Garment"
+        recentHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/GarmentStateHistory"
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
+    GarmentStateHistoryResponse:
+      type: object
+      required: [garmentId, history, total, hasMore]
+      properties:
+        garmentId:
+          $ref: "#/components/schemas/UuidV7"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/GarmentStateHistory"
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
     DictionaryEntry:
       type: object
       required: [id, type, scope, key, label, isSystem, isHidden, sortOrder]
