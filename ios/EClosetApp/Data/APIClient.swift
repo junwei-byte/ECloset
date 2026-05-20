@@ -182,6 +182,40 @@ struct APIClient {
         try await post("/v1/garments/\(id)/archive", body: EmptyRequest(), accessToken: accessToken)
     }
 
+    func transitionGarmentState(
+        garmentId: String,
+        newState: GarmentLifecycleState,
+        note: String?,
+        accessToken: String
+    ) async throws -> GarmentStateTransitionResponse {
+        try await post(
+            "/v1/garments/\(garmentId)/commands/state-transition",
+            body: GarmentStateTransitionRequest(newState: newState, note: note),
+            accessToken: accessToken
+        )
+    }
+
+    func listGarmentStateHistory(
+        garmentId: String,
+        limit: Int = 50,
+        offset: Int = 0,
+        accessToken: String
+    ) async throws -> GarmentStateHistoryResponse {
+        try await get(garmentStateHistoryURL(garmentId: garmentId, limit: limit, offset: offset), accessToken: accessToken)
+    }
+
+    func garmentStateHistoryURL(garmentId: String, limit: Int = 50, offset: Int = 0) -> URL {
+        var components = URLComponents(
+            url: baseURL.appending(path: "/v1/garments/\(garmentId)/state-history"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "offset", value: String(offset))
+        ]
+        return components.url!
+    }
+
     func listGarmentImages(garmentId: String, accessToken: String) async throws -> GarmentImagesResponse {
         try await get("/v1/garments/\(garmentId)/images", accessToken: accessToken)
     }

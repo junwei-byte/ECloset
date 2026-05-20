@@ -152,6 +152,43 @@ struct GarmentRecentListResponse: Decodable, Equatable {
     let garments: [Garment]
 }
 
+struct GarmentStateHistory: Codable, Equatable, Identifiable {
+    let id: String
+    let householdId: String
+    let garmentId: String
+    let previousState: GarmentLifecycleState?
+    let newState: GarmentLifecycleState
+    let actorUserId: String?
+    let actorDisplayName: String
+    let note: String?
+    let changedAt: Date
+}
+
+struct GarmentStateTransitionRequest: Encodable, Equatable {
+    let newState: GarmentLifecycleState
+    let note: String?
+
+    init(newState: GarmentLifecycleState, note: String?) {
+        self.newState = newState
+        let trimmedNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.note = trimmedNote?.isEmpty == false ? trimmedNote : nil
+    }
+}
+
+struct GarmentStateTransitionResponse: Decodable, Equatable {
+    let garment: Garment
+    let recentHistory: [GarmentStateHistory]
+    let total: Int
+    let hasMore: Bool
+}
+
+struct GarmentStateHistoryResponse: Decodable, Equatable {
+    let garmentId: String
+    let history: [GarmentStateHistory]
+    let total: Int
+    let hasMore: Bool
+}
+
 struct SaveGarmentRequest: Encodable {
     let name: String
     let familyMemberId: String
