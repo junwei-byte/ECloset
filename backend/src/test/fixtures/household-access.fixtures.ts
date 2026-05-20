@@ -15,6 +15,7 @@ export type FixtureHousehold = {
   topLevelStorageNodeId: string;
   childStorageNodeId: string;
   directGarmentId: string;
+  directGarmentImageId: string;
   activeInviteCode: string;
   expiredInviteCode: string;
   usedInviteCode: string;
@@ -37,6 +38,9 @@ type PrismaLike = {
     create: (args: unknown) => Promise<{ id: string }>;
   };
   garment: {
+    create: (args: unknown) => Promise<{ id: string }>;
+  };
+  garmentImage: {
     create: (args: unknown) => Promise<{ id: string }>;
   };
   householdInvitation: {
@@ -147,6 +151,21 @@ async function createFixtureHousehold(
       currentState: 'InCloset',
     },
   });
+  const directGarmentImage = await prisma.garmentImage.create({
+    data: {
+      householdId: household.id,
+      garmentId: directGarment.id,
+      objectKey: `fixtures/${suffix}/original.jpg`,
+      thumbnailSmallKey: `fixtures/${suffix}/small.jpg`,
+      thumbnailMediumKey: `fixtures/${suffix}/medium.jpg`,
+      contentType: 'image/jpeg',
+      width: 640,
+      height: 480,
+      sortOrder: 0,
+      isPrimary: true,
+      lifecycleState: 'Active',
+    },
+  });
 
   await prisma.householdInvitation.create({
     data: {
@@ -193,6 +212,7 @@ async function createFixtureHousehold(
     topLevelStorageNodeId: topLevelStorageNode.id,
     childStorageNodeId: childStorageNode.id,
     directGarmentId: directGarment.id,
+    directGarmentImageId: directGarmentImage.id,
     activeInviteCode: `ACT${suffix}24`,
     expiredInviteCode: `EXP${suffix}24`,
     usedInviteCode: `USD${suffix}24`,

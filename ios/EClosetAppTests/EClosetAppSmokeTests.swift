@@ -1,9 +1,66 @@
 import XCTest
 @testable import EClosetApp
 
+@MainActor
 final class EClosetAppSmokeTests: XCTestCase {
     func testRootShellCanBeConstructed() {
         let view = RootShellView(apiClient: .preview)
         XCTAssertNotNil(view)
     }
+
+    func testStorageRootCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = StorageRootView(apiClient: .preview, sessionStore: sessionStore)
+        XCTAssertNotNil(view)
+    }
+
+    func testGarmentRecentListCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = GarmentsRecentListView(apiClient: .preview, sessionStore: sessionStore)
+        XCTAssertNotNil(view)
+    }
+
+    func testGarmentFormCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = GarmentFormView(
+            mode: .create,
+            preselectedStorageNodeId: nil,
+            apiClient: .preview,
+            sessionStore: sessionStore,
+            onSaved: { _ in }
+        )
+        XCTAssertNotNil(view)
+    }
+
+    func testGarmentDetailCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = GarmentDetailView(
+            garment: .smokeFixture,
+            apiClient: .preview,
+            sessionStore: sessionStore,
+            onChanged: {}
+        )
+        XCTAssertNotNil(view)
+    }
+}
+
+private extension Garment {
+    static let smokeFixture = Garment(
+        id: "garment-1",
+        householdId: "household-1",
+        familyMemberId: "member-1",
+        storageNodeId: "storage-1",
+        name: "T-shirt",
+        categoryKey: "tops",
+        seasonKeys: ["spring"],
+        sizeNote: nil,
+        fitStatus: .fits,
+        currentState: .inCloset,
+        ownerDisplayName: "Child",
+        storageFullPath: "Wardrobe / Drawer",
+        images: [],
+        createdAt: Date(timeIntervalSince1970: 0),
+        updatedAt: Date(timeIntervalSince1970: 0),
+        version: 1
+    )
 }

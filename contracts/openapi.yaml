@@ -902,7 +902,7 @@ components:
         - $ref: "#/components/schemas/CreateFamilyMemberRequest"
     HouseholdBootstrap:
       type: object
-      required: [needsHouseholdOnboarding, serverTime]
+      required: [needsHouseholdOnboarding, familyMembers, storageNodes, recentGarments, serverTime]
       properties:
         needsHouseholdOnboarding:
           type: boolean
@@ -920,6 +920,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FamilyMember"
+        storageNodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/StorageNode"
+        recentGarments:
+          type: array
+          items:
+            $ref: "#/components/schemas/GarmentDetail"
         permissions:
           anyOf:
             - $ref: "#/components/schemas/PermissionSummary"

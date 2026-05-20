@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PermissionsService } from '../households/permissions.service';
 import { ImageStorageService } from './image-storage.service';
 import { ImagesService } from './images.service';
@@ -66,6 +66,33 @@ describe('ImagesService', () => {
       id: image.id,
       lifecycleState: 'Deleted',
     });
+  });
+
+  it('returns ForbiddenException for existing cross-household image metadata', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+    const otherHouseholdImage = prisma.__seedImage({
+      householdId: 'household-b',
+      garmentId: 'garment-b',
+    });
+
+    await expect(service.archiveGarmentImage('admin-a', otherHouseholdImage.id)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('returns NotFoundException for missing or archived image resources', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+    const archived = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      deletedAt: new Date(),
+      lifecycleState: 'Deleted',
+    });
+
+    await expect(service.archiveGarmentImage('admin-a', 'missing-image')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.archiveGarmentImage('admin-a', archived.id)).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 

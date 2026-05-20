@@ -36,5 +36,6 @@ targets:
     settings:
       base:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+        GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: EClosetApp

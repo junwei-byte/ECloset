@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PermissionsService } from '../households/permissions.service';
 import { GarmentsService } from './garments.service';
 
@@ -75,6 +75,31 @@ describe('GarmentsService', () => {
     await expect(service.listRecent('admin-a')).resolves.toMatchObject({ garments: [{ id: created.id }] });
     await service.archive('admin-a', created.id);
     await expect(service.listRecent('admin-a')).resolves.toEqual({ garments: [] });
+  });
+
+  it('returns ForbiddenException for existing cross-household garment resources', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+    const otherHouseholdGarment = prisma.__seedGarment({
+      householdId: 'household-b',
+      familyMemberId: 'member-b',
+      storageNodeId: 'storage-b',
+    });
+
+    await expect(service.update('admin-a', otherHouseholdGarment.id, { name: 'Renamed' })).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('returns NotFoundException for missing or archived garment resources', async () => {
+    const prisma = createPrismaMock();
+    const service = createService(prisma);
+    const archived = prisma.__seedGarment({ householdId: 'household-a', deletedAt: new Date() });
+
+    await expect(service.update('admin-a', 'missing-garment', { name: 'Nope' })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.update('admin-a', archived.id, { name: 'Nope' })).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -171,6 +196,27 @@ function createPrismaMock() {
       update: jest.fn(async () => ({})),
     },
     $transaction: jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback(mock)),
+    __seedGarment(data: any) {
+      const garment = {
+        id: `garment-${++garmentSeq}`,
+        householdId: 'household-a',
+        familyMemberId: 'member-a',
+        storageNodeId: 'storage-a',
+        name: 'Seeded Garment',
+        categoryKey: 'tops',
+        seasonKeys: ['spring'],
+        fitStatus: 'Unknown',
+        currentState: 'InCloset',
+        sizeNote: null,
+        createdAt: new Date(`2026-01-01T00:01:${String(garmentSeq).padStart(2, '0')}Z`),
+        updatedAt: new Date(`2026-01-01T00:01:${String(garmentSeq).padStart(2, '0')}Z`),
+        deletedAt: null,
+        version: 1,
+        ...data,
+      };
+      garments.push(garment);
+      return { ...garment };
+    },
   };
 
   function enrichGarment(garment: any) {

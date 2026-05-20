@@ -59,6 +59,9 @@ struct GarmentsRecentListView: View {
                 }
             }
         }
+        .onAppear {
+            loadCachedSnapshot()
+        }
         .task {
             await load()
         }
@@ -69,11 +72,22 @@ struct GarmentsRecentListView: View {
 
     private func load() async {
         guard let accessToken = sessionStore.bearerToken() else { return }
+        loadCachedSnapshot()
         do {
-            garments = try await apiClient.listRecentGarments(accessToken: accessToken).garments
+            let bootstrap = try await apiClient.bootstrap(accessToken: accessToken)
+            sessionStore.updateBootstrap(bootstrap)
+            garments = bootstrap.recentGarments
+            errorMessage = nil
         } catch {
             errorMessage = "Could not load garments. Check the connection and try again."
         }
+    }
+
+    private func loadCachedSnapshot() {
+        guard garments.isEmpty, let cachedGarments = sessionStore.bootstrap?.recentGarments, !cachedGarments.isEmpty else {
+            return
+        }
+        garments = cachedGarments
     }
 }
 

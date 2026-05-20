@@ -44,6 +44,9 @@ struct StorageRootView: View {
         } message: {
             Text("Move or archive active garments in this location and its child locations before deleting it.")
         }
+        .onAppear {
+            loadCachedSnapshot()
+        }
         .task {
             await load()
         }
@@ -237,12 +240,15 @@ struct StorageRootView: View {
 
     private func load() async {
         guard let accessToken = sessionStore.bearerToken() else { return }
+        loadCachedSnapshot()
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            nodes = try await apiClient.listStorageNodes(accessToken: accessToken)
+            let bootstrap = try await apiClient.bootstrap(accessToken: accessToken)
+            sessionStore.updateBootstrap(bootstrap)
+            nodes = bootstrap.storageNodes
             if selectedNodeID == nil {
                 selectedNodeID = nodes.first?.id
             }
@@ -253,6 +259,16 @@ struct StorageRootView: View {
             }
         } catch {
             errorMessage = "Could not load storage locations. Check the connection and try again."
+        }
+    }
+
+    private func loadCachedSnapshot() {
+        guard nodes.isEmpty, let cachedNodes = sessionStore.bootstrap?.storageNodes, !cachedNodes.isEmpty else {
+            return
+        }
+        nodes = cachedNodes
+        if selectedNodeID == nil {
+            selectedNodeID = cachedNodes.first?.id
         }
     }
 
