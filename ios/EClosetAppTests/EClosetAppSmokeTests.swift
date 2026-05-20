@@ -54,6 +54,16 @@ final class EClosetAppSmokeTests: XCTestCase {
         )
         XCTAssertNotNil(view)
     }
+
+    func testGarmentStateHistoryCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = GarmentStateHistoryView(
+            garmentId: "garment-1",
+            apiClient: .preview,
+            sessionStore: sessionStore
+        )
+        XCTAssertNotNil(view)
+    }
 }
 
 private extension Garment {

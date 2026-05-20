@@ -9,6 +9,29 @@ struct StorageNodeDetailView: View {
     let onRename: () -> Void
     let onMove: () -> Void
     let onDelete: () -> Void
+    let onOpenGarment: ((Garment) -> Void)?
+
+    init(
+        node: StorageNode,
+        childLocations: [StorageNode],
+        directGarments: [Garment],
+        onAddGarment: @escaping () -> Void,
+        onAddChild: @escaping () -> Void,
+        onRename: @escaping () -> Void,
+        onMove: @escaping () -> Void,
+        onDelete: @escaping () -> Void,
+        onOpenGarment: ((Garment) -> Void)? = nil
+    ) {
+        self.node = node
+        self.childLocations = childLocations
+        self.directGarments = directGarments
+        self.onAddGarment = onAddGarment
+        self.onAddChild = onAddChild
+        self.onRename = onRename
+        self.onMove = onMove
+        self.onDelete = onDelete
+        self.onOpenGarment = onOpenGarment
+    }
 
     var body: some View {
         List {
@@ -55,17 +78,29 @@ struct StorageNodeDetailView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(directGarments) { garment in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(garment.name)
-                            Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        if let onOpenGarment {
+                            Button {
+                                onOpenGarment(garment)
+                            } label: {
+                                directGarmentRow(garment)
+                            }
+                        } else {
+                            directGarmentRow(garment)
                         }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    private func directGarmentRow(_ garment: Garment) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(garment.name)
+            Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

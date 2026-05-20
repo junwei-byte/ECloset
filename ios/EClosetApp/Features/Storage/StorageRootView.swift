@@ -9,6 +9,7 @@ struct StorageRootView: View {
     @State private var nodes: [StorageNode] = []
     @State private var selectedNodeID: String?
     @State private var directGarments: [Garment] = []
+    @State private var selectedGarmentForDetail: Garment?
     @State private var activeSheet: StorageSheet?
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -39,6 +40,13 @@ struct StorageRootView: View {
         .sheet(item: $activeSheet) { sheet in
             NavigationStack {
                 sheetView(sheet)
+            }
+        }
+        .sheet(item: $selectedGarmentForDetail) { garment in
+            NavigationStack {
+                GarmentDetailView(garment: garment, apiClient: apiClient, sessionStore: sessionStore) {
+                    Task { await refreshSelectedNodeDirectGarments() }
+                }
             }
         }
         .confirmationDialog("Delete Location", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
@@ -99,7 +107,8 @@ struct StorageRootView: View {
                             onAddChild: { activeSheet = .add(parentId: selectedNode.id) },
                             onRename: { activeSheet = .rename(selectedNode) },
                             onMove: { activeSheet = .move(selectedNode) },
-                            onDelete: { showingDeleteConfirmation = true }
+                            onDelete: { showingDeleteConfirmation = true },
+                            onOpenGarment: { selectedGarmentForDetail = $0 }
                         )
                         .frame(minHeight: 360)
                     }
@@ -176,18 +185,23 @@ struct StorageRootView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(directGarments) { garment in
-                    HStack(spacing: 12) {
-                        Image(systemName: "tshirt")
-                            .frame(width: 44, height: 44)
-                            .background(Color.secondary.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(garment.name)
-                            Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    Button {
+                        selectedGarmentForDetail = garment
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "tshirt")
+                                .frame(width: 44, height: 44)
+                                .background(Color.secondary.opacity(0.12))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(garment.name)
+                                Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -283,6 +297,11 @@ struct StorageRootView: View {
         } catch {
             directGarments = []
         }
+    }
+
+    private func refreshSelectedNodeDirectGarments() async {
+        guard let selectedNode else { return }
+        await loadDirectGarments(for: selectedNode)
     }
 
     private func ensureSelectedNode() {

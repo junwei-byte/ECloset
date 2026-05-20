@@ -32,6 +32,10 @@ struct GarmentFormView: View {
     @State private var sizeNote: String
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var isShowingStateNote = false
+    @State private var pendingTransitionState: GarmentLifecycleState?
+    @State private var pendingSavedGarment: Garment?
+    @State private var transitionNote = ""
 
     init(
         mode: Mode,
@@ -143,6 +147,20 @@ struct GarmentFormView: View {
         .task {
             await loadPickers()
         }
+        .sheet(isPresented: $isShowingStateNote) {
+            StateTransitionNoteSheet(
+                targetState: pendingTransitionState ?? currentState,
+                note: $transitionNote,
+                onUpdate: { note in
+                    guard let state = pendingTransitionState else { return }
+                    Task { await transitionEditedGarment(to: state, note: note) }
+                },
+                onSkip: {
+                    guard let state = pendingTransitionState else { return }
+                    Task { await transitionEditedGarment(to: state, note: nil) }
+                }
+            )
+        }
     }
 
     private var canSave: Bool {
@@ -194,7 +212,7 @@ struct GarmentFormView: View {
             categoryKey: categoryKey,
             seasonKeys: Array(seasonKeys).sorted(),
             storageNodeId: storageNodeId,
-            currentState: currentState,
+            currentState: requestState,
             sizeNote: sizeNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : sizeNote,
             fitStatus: fitStatus
         )
@@ -206,11 +224,54 @@ struct GarmentFormView: View {
                 garment = try await apiClient.createGarment(request, accessToken: accessToken)
             case .edit(let existing):
                 garment = try await apiClient.updateGarment(id: existing.id, request: request, accessToken: accessToken)
+                if currentState != existing.currentState {
+                    pendingSavedGarment = garment
+                    pendingTransitionState = currentState
+                    transitionNote = ""
+                    isShowingStateNote = true
+                    return
+                }
             }
             onSaved(garment)
             dismiss()
         } catch {
             errorMessage = "Could not save. Check the connection and try again."
+        }
+    }
+
+    private var requestState: GarmentLifecycleState {
+        switch mode {
+        case .create:
+            currentState
+        case .edit(let existing):
+            currentState == existing.currentState ? currentState : existing.currentState
+        }
+    }
+
+    private func transitionEditedGarment(to state: GarmentLifecycleState, note: String?) async {
+        guard let accessToken = sessionStore.bearerToken(),
+              let pendingSavedGarment else {
+            return
+        }
+        isSaving = true
+        errorMessage = nil
+        defer {
+            isSaving = false
+            pendingTransitionState = nil
+        }
+
+        do {
+            let response = try await apiClient.transitionGarmentState(
+                garmentId: pendingSavedGarment.id,
+                newState: state,
+                note: note,
+                accessToken: accessToken
+            )
+            onSaved(response.garment)
+            dismiss()
+        } catch {
+            currentState = pendingSavedGarment.currentState
+            errorMessage = "Could not update state. Check the connection and try again."
         }
     }
 }

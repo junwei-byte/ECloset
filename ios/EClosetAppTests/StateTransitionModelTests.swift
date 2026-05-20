@@ -2,6 +2,16 @@ import XCTest
 @testable import EClosetApp
 
 final class StateTransitionModelTests: XCTestCase {
+    func testHistoryURLUsesLimitAndOffset() {
+        let client = APIClient(baseURL: URL(string: "http://localhost:3000")!)
+        let url = client.garmentStateHistoryURL(garmentId: "garment-1", limit: 25, offset: 50)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+
+        XCTAssertEqual(url.path, "/v1/garments/garment-1/state-history")
+        XCTAssertEqual(value(named: "limit", in: items), "25")
+        XCTAssertEqual(value(named: "offset", in: items), "50")
+    }
+
     func testTransitionRequestEncodesStateAndNote() throws {
         let request = GarmentStateTransitionRequest(newState: .toWash, note: "  Muddy cuffs  ")
         let dictionary = try encodedDictionary(request)
@@ -49,6 +59,10 @@ final class StateTransitionModelTests: XCTestCase {
     private func encodedDictionary<T: Encodable>(_ value: T) throws -> [String: Any] {
         let data = try JSONEncoder().encode(value)
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private func value(named name: String, in items: [URLQueryItem]) -> String? {
+        items.first { $0.name == name }?.value
     }
 
     private var transitionResponseJSON: Data {

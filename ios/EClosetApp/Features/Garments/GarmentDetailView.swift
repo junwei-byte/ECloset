@@ -219,12 +219,23 @@ struct GarmentDetailView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(recentHistory) { history in
-                    StateHistoryRowView(history: history)
+                    GarmentStateHistoryRowView(history: history)
                 }
                 if historyHasMore {
-                    Text("\(historyTotal) total state changes")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    NavigationLink {
+                        GarmentStateHistoryView(
+                            garmentId: garment.id,
+                            apiClient: apiClient,
+                            sessionStore: sessionStore
+                        )
+                    } label: {
+                        HStack {
+                            Text("View All History")
+                            Spacer()
+                            Text("\(historyTotal)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         }
@@ -346,102 +357,6 @@ struct GarmentDetailView: View {
     }
 }
 
-private struct StateTransitionNoteSheet: View {
-    let targetState: GarmentLifecycleState
-    @Binding var note: String
-    let onUpdate: (String) -> Void
-    let onSkip: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("Add a note for this state change, or skip it.")
-                        .foregroundStyle(.secondary)
-                    TextField("Optional note", text: $note, axis: .vertical)
-                        .lineLimit(3...6)
-                }
-            }
-            .navigationTitle("Update State")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-                ToolbarItemGroup(placement: .confirmationAction) {
-                    Button("Skip Note") {
-                        dismiss()
-                        onSkip()
-                    }
-                    Button("Update State") {
-                        dismiss()
-                        onUpdate(note)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct StateHistoryRowView: View {
-    let history: GarmentStateHistory
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: history.newState.systemImageName)
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body.weight(.medium))
-                    Text(history.actorDisplayName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(relativeTime)
-                        .font(.caption)
-                    Text(absoluteTime)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if let note = history.note, !note.isEmpty {
-                Text(note)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var title: String {
-        if let previousState = history.previousState {
-            return "\(previousState.label) -> \(history.newState.label)"
-        }
-        return "Created as \(history.newState.label)"
-    }
-
-    private var relativeTime: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: history.changedAt, relativeTo: Date())
-    }
-
-    private var absoluteTime: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: history.changedAt)
-    }
-}
-
 private struct DetailRow: View {
     let label: String
     let value: String
@@ -453,17 +368,6 @@ private struct DetailRow: View {
             Text(value)
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private extension GarmentLifecycleState {
-    var systemImageName: String {
-        switch self {
-        case .inCloset: "archivebox"
-        case .toWash: "washer"
-        case .lentOut: "arrowshape.turn.up.right"
-        case .declutterCandidate: "tray.and.arrow.up"
         }
     }
 }
