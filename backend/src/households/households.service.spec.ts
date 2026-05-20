@@ -12,7 +12,24 @@ describe('HouseholdsService', () => {
 
     expect(result.membership.role).toBe('Admin');
     expect(result.needsHouseholdOnboarding).toBe(false);
+    expect(result.storageNodes).toEqual([]);
+    expect(result.recentGarments).toEqual([]);
     await expect(service.createHousehold('user-1', { name: 'Second' })).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('joins household with Member membership and empty inventory bootstrap arrays', async () => {
+    const prisma = createPrismaMock();
+    const permissions = new PermissionsService(prisma as never);
+    const service = new HouseholdsService(prisma as never, permissions);
+
+    await service.createHousehold('admin-1', { name: 'Home' });
+    const invite = await service.createInvitation('admin-1');
+    const result = await service.joinHousehold('user-2', { code: invite.code });
+
+    expect(result.membership.role).toBe('Member');
+    expect(result.needsHouseholdOnboarding).toBe(false);
+    expect(result.storageNodes).toEqual([]);
+    expect(result.recentGarments).toEqual([]);
   });
 
   it('requires Admin for invite creation and protects last Admin removal', async () => {
