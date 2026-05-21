@@ -15,6 +15,7 @@ coverage/
 ios/*.xcodeproj/
 ios/DerivedData/
 ios/DerivedData-*/
+ios/.derivedData/
 *.xcuserdata/
 *.xcuserstate
 
