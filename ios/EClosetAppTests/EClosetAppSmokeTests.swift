@@ -38,6 +38,17 @@ final class EClosetAppSmokeTests: XCTestCase {
         XCTAssertNotNil(view)
     }
 
+    func testReviewMemberDetailCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = ReviewMemberDetailView(
+            member: .smokeFixture,
+            apiClient: .preview,
+            sessionStore: sessionStore,
+            onChanged: {}
+        )
+        XCTAssertNotNil(view)
+    }
+
     func testGarmentFormCanBeConstructed() {
         let sessionStore = SessionStore(apiClient: .preview)
         let view = GarmentFormView(
@@ -90,5 +101,18 @@ private extension Garment {
         createdAt: Date(timeIntervalSince1970: 0),
         updatedAt: Date(timeIntervalSince1970: 0),
         version: 1
+    )
+}
+
+private extension ReviewMemberSummary {
+    static let smokeFixture = ReviewMemberSummary(
+        id: "member-1",
+        displayName: "Child",
+        totalGarmentCount: 4,
+        pendingGarmentCount: 2,
+        topPendingReasons: [
+            ReviewPendingReasonSummary(key: .tooSmall, label: "偏小", severity: 2, count: 1),
+            ReviewPendingReasonSummary(key: .toWash, label: "待洗", severity: 3, count: 1)
+        ]
     )
 }
