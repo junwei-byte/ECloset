@@ -32,6 +32,12 @@ final class EClosetAppSmokeTests: XCTestCase {
         XCTAssertNotNil(view)
     }
 
+    func testReviewRootCanBeConstructed() {
+        let sessionStore = SessionStore(apiClient: .preview)
+        let view = ReviewRootView(apiClient: .preview, sessionStore: sessionStore)
+        XCTAssertNotNil(view)
+    }
+
     func testGarmentFormCanBeConstructed() {
         let sessionStore = SessionStore(apiClient: .preview)
         let view = GarmentFormView(

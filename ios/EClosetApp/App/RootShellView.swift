@@ -3,6 +3,7 @@ import SwiftUI
 struct RootShellView: View {
     enum Section: String, CaseIterable, Identifiable {
         case search = "Search"
+        case review = "整理"
         case storage = "Storage"
         case garments = "Garments"
         case members = "Members"
@@ -13,6 +14,7 @@ struct RootShellView: View {
         var symbol: String {
             switch self {
             case .search: "magnifyingglass"
+            case .review: "checklist"
             case .storage: "archivebox"
             case .garments: "tshirt"
             case .members: "person.2"
@@ -78,6 +80,7 @@ struct RootShellView: View {
         List(selection: $selectedSection) {
             SwiftUI.Section("Inventory") {
                 row(.search)
+                row(.review)
                 row(.storage)
                 row(.garments)
             }
@@ -100,6 +103,8 @@ struct RootShellView: View {
         switch section {
         case .search:
             InventorySearchView(apiClient: apiClient, sessionStore: sessionStore)
+        case .review:
+            ReviewRootView(apiClient: apiClient, sessionStore: sessionStore)
         case .system:
             HouseholdReadyView(apiClient: apiClient, sessionStore: sessionStore)
         case .members:

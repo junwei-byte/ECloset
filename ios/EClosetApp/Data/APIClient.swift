@@ -166,6 +166,43 @@ struct APIClient {
         return components.url!
     }
 
+    func listReviewMembers(accessToken: String) async throws -> ReviewMemberSummaryResponse {
+        try await get("/v1/review/members", accessToken: accessToken)
+    }
+
+    func listReviewGarments(
+        memberId: String,
+        query: ReviewGarmentQuery,
+        accessToken: String
+    ) async throws -> ReviewGarmentListResponse {
+        try await get(reviewGarmentsURL(memberId: memberId, query: query), accessToken: accessToken)
+    }
+
+    func reviewGarmentsURL(memberId: String, query: ReviewGarmentQuery) -> URL {
+        var components = URLComponents(url: baseURL.appending(path: "/v1/review/members/\(memberId)/garments"), resolvingAgainstBaseURL: false)!
+        var queryItems: [URLQueryItem] = [
+            URLQueryItem(name: "mode", value: query.mode.rawValue)
+        ]
+
+        for seasonKey in query.seasonKeys.sorted() {
+            queryItems.append(URLQueryItem(name: "seasonKeys", value: seasonKey))
+        }
+        if let fitStatus = query.fitStatus {
+            queryItems.append(URLQueryItem(name: "fitStatus", value: fitStatus.rawValue))
+        }
+        if let categoryKey = query.categoryKey {
+            queryItems.append(URLQueryItem(name: "categoryKey", value: categoryKey))
+        }
+        if let storageNodeId = query.storageNodeId {
+            queryItems.append(URLQueryItem(name: "storageNodeId", value: storageNodeId))
+        }
+        queryItems.append(URLQueryItem(name: "limit", value: String(query.limit)))
+        queryItems.append(URLQueryItem(name: "offset", value: String(query.offset)))
+
+        components.queryItems = queryItems
+        return components.url!
+    }
+
     func getGarment(id: String, accessToken: String) async throws -> Garment {
         try await get("/v1/garments/\(id)", accessToken: accessToken)
     }
