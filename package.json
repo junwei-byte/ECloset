@@ -10,7 +10,8 @@
     "dev": "corepack pnpm --filter @ecloset/backend start:dev",
     "db:migrate": "corepack pnpm --filter @ecloset/backend db:migrate",
     "openapi:check": "node tools/openapi-check.mjs contracts/openapi.yaml",
-    "test": "corepack pnpm --filter @ecloset/backend test"
+    "test": "corepack pnpm --filter @ecloset/backend test",
+    "verify:release": "scripts/verify-release.sh"
   },
   "devDependencies": {}
 }

@@ -1,0 +1,93 @@
+#!/bin/sh
+
+set -u
+
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+IPHONE_DESTINATION=${ECLOSET_IPHONE_DESTINATION:-platform=iOS Simulator,name=iPhone 17,OS=26.5}
+IPAD_DESTINATION=${ECLOSET_IPAD_DESTINATION:-platform=iOS Simulator,name=iPad Pro 13-inch (M5),OS=26.5}
+IPHONE_DERIVED_DATA=${ECLOSET_IPHONE_DERIVED_DATA:-ios/.derivedData/release-iphone}
+IPAD_DERIVED_DATA=${ECLOSET_IPAD_DERIVED_DATA:-ios/.derivedData/release-ipad}
+COMPLETED_STEPS=""
+
+cd "$ROOT_DIR" || exit 1
+
+append_completed_step() {
+  if [ -z "$COMPLETED_STEPS" ]; then
+    COMPLETED_STEPS=$1
+  else
+    COMPLETED_STEPS=$COMPLETED_STEPS"
+$1"
+  fi
+}
+
+print_completed_steps() {
+  if [ -z "$COMPLETED_STEPS" ]; then
+    printf 'Completed steps: none\n'
+    return
+  fi
+
+  printf 'Completed steps:\n'
+  printf '%s\n' "$COMPLETED_STEPS" | while IFS= read -r step; do
+    printf '  - %s\n' "$step"
+  done
+}
+
+fail_step() {
+  step_name=$1
+  exit_code=$2
+
+  printf '\nRelease gate FAILED\n'
+  print_completed_steps
+  printf 'Failing step: %s\n' "$step_name"
+  printf 'Exit code: %s\n' "$exit_code"
+  printf 'Suggested next action: run the failing command directly, fix the reported issue, then rerun corepack pnpm verify:release.\n'
+  exit "$exit_code"
+}
+
+run_step() {
+  step_name=$1
+  shift
+
+  printf '\n==> %s\n' "$step_name"
+  "$@"
+  exit_code=$?
+  if [ "$exit_code" -ne 0 ]; then
+    fail_step "$step_name" "$exit_code"
+  fi
+  append_completed_step "$step_name"
+}
+
+ensure_xcode_project() {
+  if [ -d ios/ECloset.xcodeproj ]; then
+    return
+  fi
+
+  if ! command -v xcodegen >/dev/null 2>&1; then
+    printf 'Missing ios/ECloset.xcodeproj and xcodegen is not available on PATH.\n'
+    printf 'Suggested next action: install XcodeGen or generate ios/ECloset.xcodeproj before rerunning this gate.\n'
+    return 1
+  fi
+
+  xcodegen generate --spec ios/project.yml
+}
+
+run_step "OpenAPI contract" corepack pnpm openapi:check
+run_step "Prisma schema" corepack pnpm --filter @ecloset/backend prisma:validate
+run_step "Backend Jest suite" corepack pnpm test
+run_step "Xcode project availability" ensure_xcode_project
+run_step "iPhone XCTest" xcodebuild \
+  -project ios/ECloset.xcodeproj \
+  -scheme EClosetApp \
+  -destination "$IPHONE_DESTINATION" \
+  -derivedDataPath "$IPHONE_DERIVED_DATA" \
+  test
+run_step "iPad XCTest" xcodebuild \
+  -project ios/ECloset.xcodeproj \
+  -scheme EClosetApp \
+  -destination "$IPAD_DESTINATION" \
+  -derivedDataPath "$IPAD_DERIVED_DATA" \
+  test
+
+printf '\nRelease gate PASSED\n'
+print_completed_steps
+printf 'Suggested next action: complete docs/RELEASE_CHECKLIST.md manual checks before release approval.\n'
