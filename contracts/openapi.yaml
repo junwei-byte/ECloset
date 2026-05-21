@@ -14,6 +14,7 @@ tags:
   - name: garments
   - name: images
   - name: search
+  - name: review
   - name: state-transitions
   - name: sync-metadata
   - name: dictionaries
@@ -658,6 +659,89 @@ paths:
                 $ref: "#/components/schemas/GarmentSearchResponse"
         default:
           $ref: "#/components/responses/Error"
+  /v1/review/members:
+    get:
+      tags: [review]
+      operationId: listReviewMembers
+      summary: List household members with review summaries.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Review member summaries ordered by family member creation order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewMemberSummaryResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/review/members/{familyMemberId}/garments:
+    get:
+      tags: [review]
+      operationId: listReviewMemberGarments
+      summary: List member garments for household organization review.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FamilyMemberId"
+        - name: mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, all]
+            default: pending
+        - name: seasonKeys
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+          description: Multiple selected seasons combine with OR within the season dimension.
+        - name: fitStatus
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [TooLarge, Fits, TooSmall, Unknown]
+        - name: categoryKey
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: storageNodeId
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UuidV7"
+          description: Filters garments assigned directly to this storage node; descendant nodes are not included.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Paginated review garments sorted by fixed pending severity and stable garment fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewGarmentListResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /v1/garments/{garmentId}/commands/state-transition:
     post:
       tags: [state-transitions]
@@ -1199,6 +1283,85 @@ components:
         total:
           type: integer
           minimum: 0
+    ReviewPendingReason:
+      type: object
+      required: [key, label, severity]
+      properties:
+        key:
+          type: string
+          enum: [declutter_candidate, too_small, to_wash, lent_out, too_large, unknown_fit]
+        label:
+          type: string
+        severity:
+          type: integer
+          minimum: 1
+    ReviewMemberSummary:
+      type: object
+      required: [id, displayName, totalGarmentCount, pendingGarmentCount, topPendingReasons]
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidV7"
+        displayName:
+          type: string
+        totalGarmentCount:
+          type: integer
+          minimum: 0
+        pendingGarmentCount:
+          type: integer
+          minimum: 0
+        topPendingReasons:
+          type: array
+          maxItems: 3
+          items:
+            allOf:
+              - $ref: "#/components/schemas/ReviewPendingReason"
+              - type: object
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+                    minimum: 1
+    ReviewMemberSummaryResponse:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewMemberSummary"
+    ReviewGarment:
+      allOf:
+        - $ref: "#/components/schemas/Garment"
+        - type: object
+          required: [pendingReasons]
+          properties:
+            images:
+              type: array
+              items:
+                $ref: "#/components/schemas/GarmentImage"
+            pendingReasons:
+              type: array
+              items:
+                $ref: "#/components/schemas/ReviewPendingReason"
+    ReviewGarmentListResponse:
+      type: object
+      required: [items, total, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewGarment"
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+        offset:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
     CreateGarmentRequest:
       type: object
       required: [name, familyMemberId, categoryKey, seasonKeys, storageNodeId, currentState]

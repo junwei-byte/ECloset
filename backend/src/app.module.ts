@@ -8,6 +8,7 @@ import { StorageNodesModule } from './storage-nodes/storage-nodes.module';
 import { GarmentsModule } from './garments/garments.module';
 import { ImagesModule } from './images/images.module';
 import { SearchModule } from './search/search.module';
+import { ReviewModule } from './review/review.module';
 import { StateTransitionsModule } from './state-transitions/state-transitions.module';
 import { SyncModule } from './sync/sync.module';
 import { DictionariesModule } from './dictionaries/dictionaries.module';
@@ -29,6 +30,7 @@ import { validateConfig } from './config/validate-config';
     GarmentsModule,
     ImagesModule,
     SearchModule,
+    ReviewModule,
     StateTransitionsModule,
     SyncModule,
     DictionariesModule,
