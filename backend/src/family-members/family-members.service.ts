@@ -75,14 +75,16 @@ export class FamilyMembersService {
   }
 
   private async ensureMemberInHousehold(familyMemberId: string, householdId: string) {
-    const member = await prismaAny(this.prisma).familyMember.findFirst({
-      where: {
-        id: familyMemberId,
-        householdId,
-        deletedAt: null,
-      },
+    const member = await prismaAny(this.prisma).familyMember.findUnique({
+      where: { id: familyMemberId },
     });
-    if (!member) {
+    if (!member || member.deletedAt) {
+      throw new NotFoundException('Family member not found.');
+    }
+    if (member.householdId !== householdId) {
+      throw new ForbiddenException('Family member belongs to another household.');
+    }
+    if (member.archivedAt) {
       throw new NotFoundException('Family member not found.');
     }
     return member;

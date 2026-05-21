@@ -69,6 +69,9 @@ function createPrismaMock(role: 'Admin' | 'Member') {
       findFirst: jest.fn(async ({ where }: { where: any }) => {
         return members.find((member) => member.id === where.id && member.householdId === where.householdId) ?? null;
       }),
+      findUnique: jest.fn(async ({ where }: { where: any }) => {
+        return members.find((member) => member.id === where.id) ?? null;
+      }),
       update: jest.fn(async ({ where, data }: { where: any; data: any }) => {
         const member = members.find((item) => item.id === where.id);
         Object.assign(member, data);
