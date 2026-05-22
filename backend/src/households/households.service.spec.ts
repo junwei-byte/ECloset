@@ -44,6 +44,27 @@ describe('HouseholdsService', () => {
     await expect(service.createInvitation('member-1')).rejects.toThrow();
     await expect(service.removeUser('admin-1', 'admin-1')).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('expires invite codes and prevents accepted invite reuse', async () => {
+    const prisma = createPrismaMock();
+    const permissions = new PermissionsService(prisma as never);
+    const service = new HouseholdsService(prisma as never, permissions);
+
+    await service.createHousehold('admin-1', { name: 'Home' });
+    const expiredInvite = await service.createInvitation('admin-1');
+    expiredInvite.expiresAt = new Date(Date.now() - 1_000);
+
+    await expect(service.joinHousehold('user-2', { code: expiredInvite.code })).rejects.toBeInstanceOf(ConflictException);
+    expect(expiredInvite.status).toBe('Expired');
+
+    const validInvite = await service.createInvitation('admin-1');
+    await expect(service.joinHousehold('user-2', { code: validInvite.code })).resolves.toMatchObject({
+      membership: { role: 'Member' },
+    });
+    await expect(service.joinHousehold('user-3', { code: validInvite.code })).rejects.toThrow('Invite code not found.');
+    expect(validInvite.status).toBe('Accepted');
+    expect(validInvite.acceptedByUserId).toBe('user-2');
+  });
 });
 
 function createPrismaMock() {
