@@ -257,6 +257,23 @@ struct APIClient {
         try await get("/v1/garments/\(garmentId)/images", accessToken: accessToken)
     }
 
+    func garmentImageContentURL(id: String) -> URL {
+        baseURL.appending(path: "/v1/images/\(id)/content")
+    }
+
+    func garmentImageContent(id: String, accessToken: String) async throws -> Data {
+        var request = URLRequest(url: garmentImageContentURL(id: id))
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+        return data
+    }
+
     func uploadGarmentImage(
         garmentId: String,
         data: Data,

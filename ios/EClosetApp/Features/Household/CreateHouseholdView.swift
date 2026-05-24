@@ -36,8 +36,8 @@ struct CreateHouseholdView: View {
         defer { isSaving = false }
 
         do {
-            _ = try await apiClient.createHousehold(name: name, accessToken: accessToken)
-            sessionStore.markHouseholdReady()
+            let bootstrap = try await apiClient.createHousehold(name: name, accessToken: accessToken)
+            sessionStore.updateBootstrap(bootstrap)
         } catch {
             errorMessage = "Could not save. Check the connection and try again."
         }

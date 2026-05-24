@@ -98,6 +98,53 @@ final class ReleaseGoldenPathTests: XCTestCase {
         XCTAssertEqual(value(named: "categoryKey", in: reviewURL), "outerwear")
     }
 
+    func testProtectedImageContentRequestUsesBearerAndRuntimeRoute() async throws {
+        var observedRequest: URLRequest?
+        let client = makeAPIClient { request in
+            observedRequest = request
+            return self.httpResponse(for: request, statusCode: 200, body: Data([0x89, 0x50, 0x4E, 0x47]))
+        }
+
+        let data = try await client.garmentImageContent(id: "image-rain-coat", accessToken: "access-token")
+
+        XCTAssertEqual(data, Data([0x89, 0x50, 0x4E, 0x47]))
+        XCTAssertEqual(observedRequest?.httpMethod, "GET")
+        XCTAssertEqual(observedRequest?.url?.path, "/v1/images/image-rain-coat/content")
+        XCTAssertEqual(observedRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+    }
+
+    func testProtectedImageContentRejectsNonSuccessfulResponses() async throws {
+        let client = makeAPIClient { request in
+            self.httpResponse(for: request, statusCode: 403, body: Data(#"{"message":"Forbidden"}"#.utf8))
+        }
+
+        do {
+            _ = try await client.garmentImageContent(id: "image-rain-coat", accessToken: "access-token")
+            XCTFail("Expected protected image content request to fail.")
+        } catch {
+            XCTAssertEqual(error as? APIClientError, .unhealthyResponse)
+        }
+    }
+
+    func testGarmentPhotoStripUsesProtectedImageLoaderWithoutExposingStorageKeys() throws {
+        let apiSource = try sourceFileContents("ios/EClosetApp/Data/APIClient.swift")
+        let stripSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentPhotoStripView.swift")
+        let detailSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentDetailView.swift")
+
+        XCTAssertTrue(apiSource.contains("func garmentImageContent(id: String, accessToken: String) async throws -> Data"))
+        XCTAssertTrue(apiSource.contains("/v1/images/\\(id)/content"))
+        XCTAssertTrue(apiSource.contains("Authorization"))
+        XCTAssertTrue(stripSource.contains("Image(uiImage: uiImage)"))
+        XCTAssertTrue(stripSource.contains("Could not load photo."))
+        XCTAssertTrue(stripSource.contains("frame(width: 96, height: 96)"))
+        XCTAssertTrue(stripSource.contains("imageLoader(image)"))
+        XCTAssertFalse(stripSource.contains("Image(systemName: image.isPrimary ? \"star.fill\" : \"photo\")"))
+        XCTAssertFalse(stripSource.contains("objectKey"))
+        XCTAssertFalse(stripSource.contains("thumbnailSmallKey"))
+        XCTAssertTrue(detailSource.contains("imageLoader: loadImageContent"))
+        XCTAssertTrue(detailSource.contains("apiClient.garmentImageContent(id: image.id, accessToken: accessToken)"))
+    }
+
     func testReleaseGoldenPathSurfacesConstructForIPhoneAndIPadBusinessPath() {
         let sessionStore = SessionStore(apiClient: .preview)
         let garment = releaseGarmentFixture
@@ -132,6 +179,36 @@ final class ReleaseGoldenPathTests: XCTestCase {
             .filter { $0.name == name }
             .compactMap(\.value)
             .sorted() ?? []
+    }
+
+    private func makeAPIClient(handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)) -> APIClient {
+        URLProtocolStub.requestHandler = handler
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        return APIClient(
+            baseURL: URL(string: "http://localhost:3000")!,
+            session: URLSession(configuration: configuration)
+        )
+    }
+
+    private func httpResponse(for request: URLRequest, statusCode: Int, body: Data) -> (HTTPURLResponse, Data) {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: statusCode,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/octet-stream"]
+        )!
+        return (response, body)
+    }
+
+    private func sourceFileContents(_ relativePath: String) throws -> String {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let projectRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fileURL = projectRoot.appending(path: relativePath)
+        return try String(contentsOf: fileURL)
     }
 
     private var releaseBootstrapImagePayload: [String: Any]? {
@@ -192,6 +269,36 @@ final class ReleaseGoldenPathTests: XCTestCase {
             ]
         )
     }
+}
+
+private final class URLProtocolStub: URLProtocol {
+    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let handler = Self.requestHandler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }
 
 private let releaseBootstrapJSON = """

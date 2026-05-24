@@ -38,8 +38,8 @@ struct JoinHouseholdView: View {
         defer { isSaving = false }
 
         do {
-            _ = try await apiClient.joinHousehold(code: code, accessToken: accessToken)
-            sessionStore.markHouseholdReady()
+            let bootstrap = try await apiClient.joinHousehold(code: code, accessToken: accessToken)
+            sessionStore.updateBootstrap(bootstrap)
         } catch {
             errorMessage = "This invite code has expired. Ask an Admin for a new code."
         }

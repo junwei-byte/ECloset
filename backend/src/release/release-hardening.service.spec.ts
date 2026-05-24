@@ -1,4 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { FamilyMembersService } from '../family-members/family-members.service';
 import { GarmentsService } from '../garments/garments.service';
 import { PermissionsService } from '../households/permissions.service';
@@ -111,6 +113,12 @@ describe('release golden path backend hardening', () => {
         foreign: () => images.setPrimaryGarmentImage(fixture.householdA.adminUserId, fixture.householdB.activeImageId),
         missing: () => images.setPrimaryGarmentImage(fixture.householdA.adminUserId, 'missing-image'),
         archived: () => images.setPrimaryGarmentImage(fixture.householdA.adminUserId, fixture.householdA.deletedImageId),
+      },
+      {
+        resource: 'image content',
+        foreign: () => images.readGarmentImage(fixture.householdA.adminUserId, fixture.householdB.activeImageId),
+        missing: () => images.readGarmentImage(fixture.householdA.adminUserId, 'missing-image'),
+        archived: () => images.readGarmentImage(fixture.householdA.adminUserId, fixture.householdA.deletedImageId),
       },
       {
         resource: 'family member update',
@@ -276,6 +284,16 @@ describe('release golden path backend hardening', () => {
     );
     expect(history.total).toBe(4);
   });
+
+  it('keeps protected image content behind the guarded controller route', () => {
+    const controllerSource = readFileSync(join(process.cwd(), 'src/images/images.controller.ts'), 'utf8');
+
+    expect(controllerSource).toContain('@UseGuards(JwtAuthGuard)');
+    expect(controllerSource).toContain("@Get('images/:imageId/content')");
+    expect(controllerSource).toContain('@CurrentUser() user: AuthenticatedUser');
+    expect(controllerSource).toContain('this.imagesService.readGarmentImage(user.id, imageId)');
+    expect(controllerSource).not.toContain('ServeStaticModule');
+  });
 });
 
 function createImageStorage() {
@@ -287,6 +305,10 @@ function createImageStorage() {
       contentType: 'image/jpeg',
       width: 640,
       height: 800,
+    })),
+    readGarmentImage: jest.fn(async (_objectKey: string, contentType: string) => ({
+      buffer: Buffer.from('release-image'),
+      contentType,
     })),
   };
 }

@@ -17,7 +17,6 @@ tags:
   - name: review
   - name: state-transitions
   - name: sync-metadata
-  - name: dictionaries
 paths:
   /v1/health:
     get:
@@ -500,13 +499,6 @@ paths:
                 $ref: "#/components/schemas/GarmentDetail"
         default:
           $ref: "#/components/responses/Error"
-  /v1/images:
-    get:
-      tags: [images]
-      summary: Image metadata resource endpoint placeholder.
-      responses:
-        "501":
-          $ref: "#/components/responses/Error"
   /v1/garments/{garmentId}/images:
     get:
       tags: [images]
@@ -551,6 +543,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GarmentImage"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/images/{imageId}/content:
+    get:
+      tags: [images]
+      operationId: getGarmentImageContent
+      summary: Read protected garment image bytes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+      responses:
+        "200":
+          description: Protected garment image content.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: "#/components/responses/Error"
   /v1/images/{imageId}/archive:
@@ -798,20 +817,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/GarmentStateHistoryResponse"
         default:
-          $ref: "#/components/responses/Error"
-  /v1/sync/metadata:
-    get:
-      tags: [sync-metadata]
-      summary: Sync metadata endpoint placeholder.
-      responses:
-        "501":
-          $ref: "#/components/responses/Error"
-  /v1/dictionaries:
-    get:
-      tags: [dictionaries]
-      summary: Dictionary endpoint placeholder.
-      responses:
-        "501":
           $ref: "#/components/responses/Error"
 components:
   parameters:

@@ -47,6 +47,7 @@ struct GarmentDetailView: View {
                         images: images,
                         failedPhotos: failedPhotos,
                         isUploading: isUploadingPhoto,
+                        imageLoader: loadImageContent,
                         onRetry: { failed in Task { await upload(failed) } },
                         onRemoveFailed: { failed in failedPhotos.removeAll { $0.id == failed.id } },
                         onArchive: { image in Task { await archiveImage(image) } }
@@ -343,6 +344,13 @@ struct GarmentDetailView: View {
         } catch {
             errorMessage = "Could not remove photo. Check the connection and try again."
         }
+    }
+
+    private func loadImageContent(_ image: GarmentImage) async throws -> Data {
+        guard let accessToken = sessionStore.bearerToken() else {
+            throw APIClientError.unhealthyResponse
+        }
+        return try await apiClient.garmentImageContent(id: image.id, accessToken: accessToken)
     }
 
     private func archive() async {

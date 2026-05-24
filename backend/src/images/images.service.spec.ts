@@ -1,12 +1,25 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { mkdtemp, readFile, rm } from 'fs/promises';
+import { join } from 'path';
+import { tmpdir } from 'os';
 import { PermissionsService } from '../households/permissions.service';
 import { ImageStorageService } from './image-storage.service';
 import { ImagesService } from './images.service';
 
 describe('ImagesService', () => {
+  const originalStorageRoot = process.env.ECLOSET_IMAGE_STORAGE_ROOT;
+
+  afterEach(() => {
+    if (originalStorageRoot === undefined) {
+      delete process.env.ECLOSET_IMAGE_STORAGE_ROOT;
+    } else {
+      process.env.ECLOSET_IMAGE_STORAGE_ROOT = originalStorageRoot;
+    }
+  });
+
   it('rejects upload for cross-household garment', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service } = createService(prisma);
 
     await expect(service.uploadGarmentImage('admin-a', 'garment-b', testFile())).rejects.toBeInstanceOf(
       ForbiddenException,
@@ -15,7 +28,7 @@ describe('ImagesService', () => {
 
   it('rejects upload when garment already has 5 active images', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service } = createService(prisma);
     for (let index = 0; index < 5; index += 1) {
       prisma.__seedImage({ garmentId: 'garment-a', householdId: 'household-a' });
     }
@@ -27,9 +40,10 @@ describe('ImagesService', () => {
 
   it('marks the first active uploaded image as primary and stores keys only', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service, storage } = createService(prisma);
+    const file = testFile();
 
-    const image = await service.uploadGarmentImage('admin-a', 'garment-a', testFile());
+    const image = await service.uploadGarmentImage('admin-a', 'garment-a', file);
 
     expect(image).toMatchObject({
       objectKey: 'objects/garment-a/original',
@@ -39,6 +53,7 @@ describe('ImagesService', () => {
       sortOrder: 0,
     });
     expect(image.buffer).toBeUndefined();
+    expect(storage.putGarmentImage).toHaveBeenCalledWith('garment-a', expect.objectContaining({ buffer: file.buffer }));
     expect(prisma.garmentImage.create).toHaveBeenCalledWith({
       data: expect.not.objectContaining({ buffer: expect.anything() }),
     });
@@ -46,7 +61,7 @@ describe('ImagesService', () => {
 
   it('archives metadata and hides the image from normal list', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service } = createService(prisma);
     const image = await service.uploadGarmentImage('admin-a', 'garment-a', testFile());
 
     await service.archiveGarmentImage('admin-a', image.id);
@@ -59,7 +74,7 @@ describe('ImagesService', () => {
 
   it('allows Member role to upload and archive household garment images', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service } = createService(prisma);
 
     const image = await service.uploadGarmentImage('member-a', 'garment-a', testFile());
     await expect(service.archiveGarmentImage('member-a', image.id)).resolves.toMatchObject({
@@ -70,7 +85,7 @@ describe('ImagesService', () => {
 
   it('returns ForbiddenException for existing cross-household image metadata', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service } = createService(prisma);
     const otherHouseholdImage = prisma.__seedImage({
       householdId: 'household-b',
       garmentId: 'garment-b',
@@ -83,7 +98,7 @@ describe('ImagesService', () => {
 
   it('returns NotFoundException for missing or archived image resources', async () => {
     const prisma = createPrismaMock();
-    const service = createService(prisma);
+    const { service } = createService(prisma);
     const archived = prisma.__seedImage({
       householdId: 'household-a',
       garmentId: 'garment-a',
@@ -93,6 +108,76 @@ describe('ImagesService', () => {
 
     await expect(service.archiveGarmentImage('admin-a', 'missing-image')).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.archiveGarmentImage('admin-a', archived.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('reads active same-household image content after authorization', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const image = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/garment-a/original',
+      contentType: 'image/png',
+    });
+
+    await expect(service.readGarmentImage('admin-a', image.id)).resolves.toEqual({
+      buffer: Buffer.from('stored-image'),
+      contentType: 'image/png',
+    });
+    expect(storage.readGarmentImage).toHaveBeenCalledWith('objects/garment-a/original', 'image/png');
+  });
+
+  it('rejects cross-household, missing, and archived image content reads before storage access', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const foreign = prisma.__seedImage({
+      householdId: 'household-b',
+      garmentId: 'garment-b',
+    });
+    const archived = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      deletedAt: new Date(),
+      lifecycleState: 'Deleted',
+    });
+
+    await expect(service.readGarmentImage('admin-a', foreign.id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.readGarmentImage('admin-a', 'missing-image')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.readGarmentImage('admin-a', archived.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect(storage.readGarmentImage).not.toHaveBeenCalled();
+  });
+
+  it('returns a controlled not-found error when stored image bytes are missing', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    storage.readGarmentImage.mockRejectedValueOnce(new Error('ENOENT /private/storage/objects/garment-a/original'));
+    const image = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/garment-a/original',
+    });
+
+    await expect(service.readGarmentImage('admin-a', image.id)).rejects.toMatchObject({
+      response: { message: 'Image content not found.' },
+    });
+  });
+
+  it('persists and reads garment image bytes through local filesystem storage', async () => {
+    const storageRoot = await mkdtemp(join(tmpdir(), 'ecloset-images-'));
+    process.env.ECLOSET_IMAGE_STORAGE_ROOT = storageRoot;
+    const storage = new ImageStorageService();
+
+    try {
+      const stored = await storage.putGarmentImage('garment-a', testFile());
+      const persistedBytes = await readFile(join(storageRoot, stored.objectKey));
+      const read = await storage.readGarmentImage(stored.objectKey, stored.contentType);
+
+      expect(persistedBytes).toEqual(Buffer.from('fake-image'));
+      expect(read).toEqual({ buffer: Buffer.from('fake-image'), contentType: 'image/jpeg' });
+      expect(stored.objectKey).toMatch(/^garments\/garment-a\/.+\/original$/);
+    } finally {
+      await rm(storageRoot, { recursive: true, force: true });
+    }
   });
 });
 
@@ -106,8 +191,15 @@ function createService(prisma: ReturnType<typeof createPrismaMock>) {
       width: 640,
       height: 480,
     })),
+    readGarmentImage: jest.fn(async (_objectKey: string, contentType: string) => ({
+      buffer: Buffer.from('stored-image'),
+      contentType,
+    })),
   };
-  return new ImagesService(prisma as never, new PermissionsService(prisma as never), storage as unknown as ImageStorageService);
+  return {
+    service: new ImagesService(prisma as never, new PermissionsService(prisma as never), storage as unknown as ImageStorageService),
+    storage,
+  };
 }
 
 function testFile() {

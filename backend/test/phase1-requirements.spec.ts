@@ -17,9 +17,14 @@ function block(source: string, kind: 'model' | 'enum', name: string): string {
   return match[1];
 }
 
+function openapiPaths(contract: string): string[] {
+  return Array.from(contract.matchAll(/^  (\/v1\/[^:]+):$/gm), (match) => match[1]);
+}
+
 describe('Phase 1 requirement source assertions', () => {
-  it('documents all v1 module categories and shared error responses in OpenAPI', () => {
+  it('documents runtime-backed v1 routes and shared error responses in OpenAPI', () => {
     const contract = openapi();
+    const paths = openapiPaths(contract);
 
     for (const path of [
       '/v1/auth/session',
@@ -27,13 +32,19 @@ describe('Phase 1 requirement source assertions', () => {
       '/v1/family-members',
       '/v1/storage-nodes',
       '/v1/garments',
-      '/v1/images',
+      '/v1/garments/{garmentId}/images',
+      '/v1/images/{imageId}/content',
+      '/v1/images/{imageId}/archive',
+      '/v1/images/{imageId}/primary',
       '/v1/search/garments',
       '/v1/garments/{garmentId}/commands/state-transition',
-      '/v1/sync/metadata',
-      '/v1/dictionaries',
+      '/v1/sync/bootstrap',
     ]) {
-      expect(contract).toContain(path);
+      expect(paths).toContain(path);
+    }
+
+    for (const forbidden of ['/v1/images', '/v1/sync/metadata', '/v1/dictionaries']) {
+      expect(paths).not.toContain(forbidden);
     }
 
     for (const tag of [
@@ -46,7 +57,6 @@ describe('Phase 1 requirement source assertions', () => {
       'search',
       'state-transitions',
       'sync-metadata',
-      'dictionaries',
     ]) {
       expect(contract).toContain(`name: ${tag}`);
     }

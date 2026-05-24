@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PermissionsService } from '../households/permissions.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UploadedImageFile } from './dto';
@@ -94,6 +94,15 @@ export class ImagesService {
     });
   }
 
+  async readGarmentImage(userId: string, imageId: string) {
+    const image = await this.getAccessibleImage(userId, imageId);
+    try {
+      return await this.imageStorage.readGarmentImage(image.objectKey, image.contentType);
+    } catch {
+      throw new NotFoundException('Image content not found.');
+    }
+  }
+
   private async getAccessibleGarment(userId: string, garmentId: string) {
     const garment = await prismaAny(this.prisma).garment.findUnique({ where: { id: garmentId } });
     return this.permissions.assertResourceAccess(userId, garment);
@@ -101,7 +110,11 @@ export class ImagesService {
 
   private async getAccessibleImage(userId: string, imageId: string) {
     const image = await prismaAny(this.prisma).garmentImage.findUnique({ where: { id: imageId } });
-    return this.permissions.assertResourceAccess(userId, image);
+    const accessibleImage = await this.permissions.assertResourceAccess(userId, image);
+    if (accessibleImage.lifecycleState !== 'Active') {
+      throw new NotFoundException('Resource not found.');
+    }
+    return accessibleImage;
   }
 
   private async incrementServerVersion(householdId: string, client: any = this.prisma): Promise<void> {

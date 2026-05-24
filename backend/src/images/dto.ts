@@ -13,3 +13,8 @@ export type StoredImageObject = {
   width: number;
   height: number;
 };
+
+export type StoredImageRead = {
+  buffer: Buffer;
+  contentType: string;
+};

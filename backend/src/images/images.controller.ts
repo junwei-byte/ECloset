@@ -1,5 +1,6 @@
-import { Controller, Get, Param, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Param, Post, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -29,6 +30,16 @@ export class ImagesController {
   @Post('images/:imageId/archive')
   archiveGarmentImage(@CurrentUser() user: AuthenticatedUser, @Param('imageId') imageId: string) {
     return this.imagesService.archiveGarmentImage(user.id, imageId);
+  }
+
+  @Get('images/:imageId/content')
+  async readGarmentImage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('imageId') imageId: string,
+    @Res() response: Response,
+  ) {
+    const image = await this.imagesService.readGarmentImage(user.id, imageId);
+    response.type(image.contentType).send(image.buffer);
   }
 
   @Post('images/:imageId/primary')
