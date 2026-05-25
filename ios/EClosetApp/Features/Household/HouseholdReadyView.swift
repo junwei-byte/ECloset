@@ -37,7 +37,7 @@ struct HouseholdReadyView: View {
         }
         .navigationTitle("Household")
         .task {
-            await refresh()
+            await refreshIfNeeded()
         }
     }
 
@@ -63,6 +63,11 @@ struct HouseholdReadyView: View {
         case let .failed(message):
             message
         }
+    }
+
+    private func refreshIfNeeded() async {
+        guard sessionStore.bootstrap == nil else { return }
+        await refresh()
     }
 
     private func refresh() async {

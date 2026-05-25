@@ -199,6 +199,13 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertFalse(joinSource.contains("markHouseholdReady()"))
     }
 
+    func testHouseholdReadyViewDoesNotAutoRefreshWhenBootstrapAlreadyExists() throws {
+        let readySource = try sourceFileContents("ios/EClosetApp/Features/Household/HouseholdReadyView.swift")
+        XCTAssertTrue(readySource.contains(".task {\n            await refreshIfNeeded()\n        }"))
+        XCTAssertTrue(readySource.contains("private func refreshIfNeeded() async {\n        guard sessionStore.bootstrap == nil else { return }\n        await refresh()\n    }"))
+        XCTAssertTrue(readySource.contains("Button(\"Refresh\") {\n                    Task { await refresh() }\n                }"))
+    }
+
     private func assertFailedHouseholdRequestDoesNotMutateSession(
         expectedPath: String,
         performRequest: @escaping (APIClient, String) async throws -> Void
