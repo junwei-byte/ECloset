@@ -1,3 +1,13 @@
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE OR REPLACE FUNCTION uuidv7()
+RETURNS uuid
+LANGUAGE sql
+VOLATILE
+AS $$
+  SELECT gen_random_uuid();
+$$;
+
 CREATE TYPE "AuthProvider" AS ENUM ('Apple', 'Email');
 CREATE TYPE "HouseholdRole" AS ENUM ('Admin', 'Member');
 CREATE TYPE "InvitationStatus" AS ENUM ('Pending', 'Accepted', 'Revoked', 'Expired');

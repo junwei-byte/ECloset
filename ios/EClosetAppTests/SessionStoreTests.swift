@@ -206,6 +206,15 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertTrue(readySource.contains("Button(\"Refresh\") {\n                    Task { await refresh() }\n                }"))
     }
 
+    func testSignInViewExposesDebugOnlyLocalSignIn() throws {
+        let signInSource = try sourceFileContents("ios/EClosetApp/Features/Auth/SignInView.swift")
+
+        XCTAssertTrue(signInSource.contains("#if DEBUG"))
+        XCTAssertTrue(signInSource.contains("Button(\"Local Debug Sign In\")"))
+        XCTAssertTrue(signInSource.contains("test-apple-sub:local-debug-user"))
+        XCTAssertTrue(signInSource.contains("#endif"))
+    }
+
     private func assertFailedHouseholdRequestDoesNotMutateSession(
         expectedPath: String,
         performRequest: @escaping (APIClient, String) async throws -> Void

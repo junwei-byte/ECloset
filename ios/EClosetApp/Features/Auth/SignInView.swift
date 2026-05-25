@@ -26,6 +26,15 @@ struct SignInView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 48)
 
+            #if DEBUG
+            Button("Local Debug Sign In") {
+                Task {
+                    await debugSignIn()
+                }
+            }
+            .buttonStyle(.bordered)
+            #endif
+
             if let errorMessage = sessionStore.errorMessage {
                 Text(errorMessage)
                     .font(.subheadline)
@@ -57,6 +66,17 @@ struct SignInView: View {
             email: credential.email
         )
     }
+
+    #if DEBUG
+    private func debugSignIn() async {
+        await sessionStore.signInWithApple(
+            identityToken: "test-apple-sub:local-debug-user",
+            authorizationCode: nil,
+            displayName: "Local Debug User",
+            email: "local-debug@example.test"
+        )
+    }
+    #endif
 }
 
 #Preview {

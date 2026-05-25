@@ -49,7 +49,7 @@ final class SessionStore: ObservableObject {
             apply(session)
         } catch {
             route = .signedOut
-            errorMessage = "Session expired. Sign in again to continue."
+            errorMessage = signInErrorMessage(for: error)
         }
     }
 
@@ -84,5 +84,13 @@ final class SessionStore: ObservableObject {
         accessToken = session.accessToken
         try? keychain.saveRefreshToken(session.refreshToken)
         route = session.needsHouseholdOnboarding ? .needsHouseholdOnboarding : .householdReady
+    }
+
+    private func signInErrorMessage(for error: Error) -> String {
+        #if DEBUG
+        return "Debug sign in failed: \(error.localizedDescription)"
+        #else
+        return "Session expired. Sign in again to continue."
+        #endif
     }
 }

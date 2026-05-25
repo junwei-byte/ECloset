@@ -13,7 +13,7 @@ struct APIClient {
     var session: URLSession
 
     init(
-        baseURL: URL = URL(string: "http://localhost:3000")!,
+        baseURL: URL = URL(string: "http://127.0.0.1:3000")!,
         session: URLSession = .shared
     ) {
         self.baseURL = baseURL
@@ -361,7 +361,10 @@ struct APIClient {
 
         guard let httpResponse = response as? HTTPURLResponse,
               (200..<300).contains(httpResponse.statusCode) else {
-            throw APIClientError.unhealthyResponse
+            throw APIClientError.responseFailed(
+                statusCode: (response as? HTTPURLResponse)?.statusCode,
+                body: String(data: data, encoding: .utf8)
+            )
         }
 
         let decoder = JSONDecoder()
@@ -419,6 +422,20 @@ private struct EmptyRequest: Encodable {}
 
 enum APIClientError: Error, Equatable {
     case unhealthyResponse
+    case responseFailed(statusCode: Int?, body: String?)
+}
+
+extension APIClientError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .unhealthyResponse:
+            return "The server returned an unsuccessful response."
+        case let .responseFailed(statusCode, body):
+            let status = statusCode.map { "HTTP \($0)" } ?? "No HTTP status"
+            let bodyText = body.flatMap { $0.isEmpty ? nil : $0 } ?? "No response body"
+            return "\(status): \(bodyText)"
+        }
+    }
 }
 
 extension APIClient {
