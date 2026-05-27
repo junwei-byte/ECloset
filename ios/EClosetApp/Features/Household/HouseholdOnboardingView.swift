@@ -3,6 +3,7 @@ import SwiftUI
 struct HouseholdOnboardingView: View {
     let apiClient: APIClient
     @ObservedObject var sessionStore: SessionStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var mode: Mode = .choice
 
     enum Mode {
@@ -23,27 +24,28 @@ struct HouseholdOnboardingView: View {
                     JoinHouseholdView(apiClient: apiClient, sessionStore: sessionStore)
                 }
             }
-            .navigationTitle("Create or join a household")
+            .navigationTitle("iCloset")
         }
     }
 
     private var choiceView: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Create or join a household")
-                .font(.largeTitle.bold())
-            Text("Household access is required before shared wardrobe data appears.")
-                .foregroundStyle(.secondary)
-            Button("Create Household") {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.lg) {
+            IClosetSectionHeader(
+                title: "进入家庭衣橱",
+                subtitle: "创建或加入家庭后，iCloset 会同步全家的衣物、状态和收纳位置。"
+            )
+
+            IClosetButton("创建家庭衣橱", systemImage: "plus") {
                 mode = .create
             }
-            .buttonStyle(.borderedProminent)
-            Button("Join Household") {
+
+            IClosetButton("加入家庭衣橱", systemImage: "person.badge.plus", variant: .secondary) {
                 mode = .join
             }
-            .buttonStyle(.bordered)
         }
-        .padding(24)
+        .padding(IClosetTheme.Spacing.lg)
         .frame(maxWidth: 520, alignment: .leading)
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
     }
 }
 

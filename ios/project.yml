@@ -23,9 +23,9 @@ targets:
     info:
       path: EClosetApp/Resources/Info.plist
       properties:
-        CFBundleDisplayName: ECloset
-        NSCameraUsageDescription: ECloset uses the camera to attach garment photos.
-        NSPhotoLibraryUsageDescription: ECloset uses selected library photos to identify garments.
+        CFBundleDisplayName: iCloset
+        NSCameraUsageDescription: iCloset 需要使用相机为衣物添加照片。
+        NSPhotoLibraryUsageDescription: iCloset 需要访问你选择的照片来建立衣物记录。
         UILaunchScreen: {}
   EClosetAppTests:
     type: bundle.unit-test

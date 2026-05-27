@@ -2,12 +2,12 @@ import SwiftUI
 
 struct RootShellView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case search = "Search"
+        case search = "总览"
         case review = "整理"
-        case storage = "Storage"
-        case garments = "Garments"
-        case members = "Members"
-        case system = "System"
+        case storage = "收纳"
+        case garments = "衣物"
+        case members = "家庭成员"
+        case system = "同步"
 
         var id: String { rawValue }
 
@@ -24,6 +24,7 @@ struct RootShellView: View {
     }
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedSection: Section? = .system
     @StateObject private var sessionStore: SessionStore
     private let apiClient: APIClient
@@ -56,7 +57,7 @@ struct RootShellView: View {
         if horizontalSizeClass == .regular {
             NavigationSplitView {
                 sidebar
-                    .navigationTitle("ECloset")
+                    .navigationTitle("iCloset")
                     .navigationSplitViewColumnWidth(min: 280, ideal: 340)
             } detail: {
                 detail(for: selectedSection ?? .system)
@@ -68,7 +69,10 @@ struct RootShellView: View {
                         Label(section.rawValue, systemImage: section.symbol)
                     }
                 }
-                .navigationTitle("ECloset")
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .background(IClosetTheme.ColorToken.background(for: colorScheme))
+                .navigationTitle("iCloset")
                 .navigationDestination(for: Section.self) { section in
                     detail(for: section)
                 }
@@ -77,25 +81,97 @@ struct RootShellView: View {
     }
 
     private var sidebar: some View {
-        List(selection: $selectedSection) {
-            SwiftUI.Section("Inventory") {
-                row(.search)
-                row(.review)
-                row(.storage)
-                row(.garments)
+        ScrollView {
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.lg) {
+                VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xs) {
+                    Text("iCloset")
+                        .font(IClosetTheme.Typography.display)
+                        .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+                    Text(householdSummary)
+                        .font(IClosetTheme.Typography.caption)
+                        .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+                }
+
+                HStack(spacing: IClosetTheme.Spacing.xs) {
+                    IClosetChip("家庭私有", systemImage: "lock.shield", isSelected: true)
+                    IClosetChip("云端同步", systemImage: "icloud")
+                }
+
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: IClosetTheme.Spacing.xs) {
+                    IClosetMetricCard(title: "衣物", value: "\(sessionStore.bootstrap?.recentGarments.count ?? 0)", systemImage: "tshirt", detail: "最近记录", status: .success)
+                    IClosetMetricCard(title: "收纳", value: "\(sessionStore.bootstrap?.storageNodes.count ?? 0)", systemImage: "archivebox", detail: "树形位置", status: .info)
+                    IClosetMetricCard(title: "成员", value: "\(sessionStore.bootstrap?.familyMembers?.count ?? 0)", systemImage: "person.2", detail: "家庭成员", status: .neutral)
+                    IClosetMetricCard(title: "状态", value: syncStatusValue, systemImage: "arrow.triangle.2.circlepath", detail: "服务同步", status: .warning)
+                }
+
+                sidebarGroup("衣物管理", sections: [.search, .review, .storage, .garments])
+                sidebarGroup("家庭", sections: [.members, .system])
+
+                IClosetButton("添加衣物", systemImage: "plus") {
+                    selectedSection = .garments
+                }
+                .accessibilityLabel("添加衣物")
             }
-            SwiftUI.Section("Household") {
-                row(.members)
-            }
-            SwiftUI.Section("System") {
-                row(.system)
+            .padding(IClosetTheme.Spacing.lg)
+        }
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
+    }
+
+    private var householdSummary: String {
+        if let householdName = sessionStore.bootstrap?.household?.name, !householdName.isEmpty {
+            return "\(householdName) · 家庭衣物调度"
+        }
+        return "家庭衣物调度"
+    }
+
+    private var syncStatusValue: String {
+        sessionStore.bootstrap?.serverVersion == nil ? "本地" : "在线"
+    }
+
+    private func sidebarGroup(_ title: String, sections: [Section]) -> some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xs) {
+            Text(title)
+                .font(IClosetTheme.Typography.caption)
+                .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+                .padding(.horizontal, IClosetTheme.Spacing.xs)
+
+            VStack(spacing: IClosetTheme.Spacing.xxs) {
+                ForEach(sections) { section in
+                    row(section)
+                }
             }
         }
     }
 
     private func row(_ section: Section) -> some View {
-        Label(section.rawValue, systemImage: section.symbol)
-            .tag(section)
+        Button {
+            selectedSection = section
+        } label: {
+            HStack(spacing: IClosetTheme.Spacing.sm) {
+                Image(systemName: section.symbol)
+                    .frame(width: IClosetTheme.IconSize.md)
+                Text(section.rawValue)
+                    .font(IClosetTheme.Typography.label)
+                Spacer()
+            }
+            .frame(minHeight: 44)
+            .padding(.horizontal, IClosetTheme.Spacing.sm)
+            .foregroundStyle(selectedSection == section ? IClosetTheme.ColorToken.accentPrimary : IClosetTheme.ColorToken.primaryText(for: colorScheme))
+            .background {
+                if selectedSection == section {
+                    IClosetGlassSurface(cornerRadius: IClosetTheme.Radius.md, prominence: .prominent, isInteractive: true) {
+                        Color.clear
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                        .fill(Color.clear)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(section.rawValue)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
     }
 
     @ViewBuilder

@@ -10,6 +10,7 @@ struct SystemStatusView: View {
 
     private let apiClient: APIClient
     @State private var loadState: LoadState = .idle
+    @Environment(\.colorScheme) private var colorScheme
 
     init(apiClient: APIClient) {
         self.apiClient = apiClient
@@ -19,9 +20,9 @@ struct SystemStatusView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Wardrobe foundation")
+                    Text("iCloset 同步")
                         .font(.title2.weight(.semibold))
-                    Text("Check the local service before adding household wardrobe workflows.")
+                    Text("检查本地服务状态，确认家庭衣物数据可以同步。")
                         .font(.body)
                         .foregroundStyle(.secondary)
                 }
@@ -31,7 +32,7 @@ struct SystemStatusView: View {
                 Button {
                     Task { await checkConnection() }
                 } label: {
-                    Label("Check Connection", systemImage: "checkmark.circle")
+                    Label("检查连接", systemImage: "checkmark.circle")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(loadState == .loading)
@@ -40,33 +41,33 @@ struct SystemStatusView: View {
             .padding(24)
             .frame(maxWidth: 960, alignment: .leading)
         }
-        .background(Color(red: 0.969, green: 0.973, blue: 0.965))
-        .navigationTitle("System")
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
+        .navigationTitle("同步")
     }
 
     @ViewBuilder
     private var statusPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Sample household data", systemImage: "archivebox")
+            Label("家庭衣物数据", systemImage: "archivebox")
                 .font(.headline)
 
             switch loadState {
             case .idle:
-                statusRow(symbol: "exclamationmark.triangle", title: "Not checked", detail: "Run a connection check.")
+                statusRow(symbol: "exclamationmark.triangle", title: "未检查", detail: "运行一次连接检查。")
             case .loading:
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Checking service")
+                    Text("正在检查服务")
                 }
                 .frame(minHeight: 32, alignment: .leading)
             case .healthy(let status):
-                statusRow(symbol: "checkmark.circle", title: "Service available", detail: "Request \(status.requestId)")
+                statusRow(symbol: "checkmark.circle", title: "服务可用", detail: "请求 \(status.requestId)")
             case .failed(let message):
-                statusRow(symbol: "exclamationmark.triangle", title: "Cannot reach the ECloset service", detail: message)
+                statusRow(symbol: "exclamationmark.triangle", title: "暂时无法连接 iCloset 服务", detail: message)
             }
         }
         .padding(16)
-        .background(.white)
+        .background(IClosetTheme.ColorToken.surface(for: colorScheme))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -96,7 +97,7 @@ struct SystemStatusView: View {
         do {
             loadState = .healthy(try await apiClient.health())
         } catch {
-            loadState = .failed("Check the local server and try again.")
+            loadState = .failed("请检查本地服务后重试。")
         }
     }
 }

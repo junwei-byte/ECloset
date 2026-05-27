@@ -10,7 +10,7 @@ struct CreateHouseholdView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Household name", text: $name)
+                TextField("家庭名称", text: $name)
             }
 
             if let errorMessage {
@@ -21,13 +21,13 @@ struct CreateHouseholdView: View {
             }
 
             Section {
-                Button("Create Household") {
+                Button("创建家庭衣橱") {
                     Task { await submit() }
                 }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
             }
         }
-        .navigationTitle("Create Household")
+        .navigationTitle("创建家庭衣橱")
     }
 
     private func submit() async {
@@ -39,7 +39,7 @@ struct CreateHouseholdView: View {
             let bootstrap = try await apiClient.createHousehold(name: name, accessToken: accessToken)
             sessionStore.updateBootstrap(bootstrap)
         } catch {
-            errorMessage = "Could not save. Check the connection and try again."
+            errorMessage = "暂时无法保存，请检查连接后重试。"
         }
     }
 }

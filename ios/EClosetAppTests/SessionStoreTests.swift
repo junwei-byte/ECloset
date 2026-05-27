@@ -210,7 +210,7 @@ final class SessionStoreTests: XCTestCase {
         let signInSource = try sourceFileContents("ios/EClosetApp/Features/Auth/SignInView.swift")
 
         XCTAssertTrue(signInSource.contains("#if DEBUG"))
-        XCTAssertTrue(signInSource.contains("Button(\"Local Debug Sign In\")"))
+        XCTAssertTrue(signInSource.contains("IClosetButton(\"本地调试登录\""))
         XCTAssertTrue(signInSource.contains("test-apple-sub:local-debug-user"))
         XCTAssertTrue(signInSource.contains("#endif"))
     }

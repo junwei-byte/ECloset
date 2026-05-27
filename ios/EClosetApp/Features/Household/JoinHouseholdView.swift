@@ -10,7 +10,7 @@ struct JoinHouseholdView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Invite code", text: $code)
+                TextField("邀请码", text: $code)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
             }
@@ -23,13 +23,13 @@ struct JoinHouseholdView: View {
             }
 
             Section {
-                Button("Join Household") {
+                Button("加入家庭衣橱") {
                     Task { await submit() }
                 }
                 .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
             }
         }
-        .navigationTitle("Join Household")
+        .navigationTitle("加入家庭衣橱")
     }
 
     private func submit() async {
@@ -41,7 +41,7 @@ struct JoinHouseholdView: View {
             let bootstrap = try await apiClient.joinHousehold(code: code, accessToken: accessToken)
             sessionStore.updateBootstrap(bootstrap)
         } catch {
-            errorMessage = "This invite code has expired. Ask an Admin for a new code."
+            errorMessage = "邀请码已过期，请联系管理员获取新的邀请码。"
         }
     }
 }

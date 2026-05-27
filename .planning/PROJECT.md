@@ -10,6 +10,17 @@ The primary users are households managing clothes across family members of diffe
 
 Family members can quickly know what clothes exist, who they belong to, what state they are in, and exactly where they are physically stored.
 
+## Current Milestone: v1.1 iCloset UI Refresh + MinIO Photos
+
+**Goal:** Upgrade the iOS app into a refined iOS 26-aware household inventory tool under the user-visible `iCloset` name, and complete the MinIO-backed garment photo storage chain.
+
+**Target features:**
+- Refresh the iOS UI using the selected Swiss inventory command center direction: precise, data-rich, professional, compact, and touch-friendly.
+- Apply Apple's iOS 26 Liquid Glass language only to functional floating layers such as tab bars, search/filter tools, primary actions, and interactive chips while keeping inventory content clear and readable.
+- Change user-visible app branding from `ECloset` to `iCloset` across app UI, screenshots, and design-facing copy.
+- Integrate the complete MinIO photo chain: backend object storage, upload/read authorization, iOS remote photo display, configuration, and tests.
+- Preserve the household ERP and storage dispatch positioning, with no drift into fashion styling, social, or shopping workflows.
+
 ## Requirements
 
 ### Validated
@@ -27,7 +38,9 @@ Family members can quickly know what clothes exist, who they belong to, what sta
 
 ### Active
 
-- [ ] Define v1.1 requirements through `$gsd-new-milestone`.
+- [ ] Define v1.1 requirements for the `iCloset` UI refresh and MinIO photo chain.
+- [ ] Refine the iOS visual system around the selected Swiss inventory command center direction and iOS 26 Liquid Glass guidance.
+- [ ] Complete a full MinIO-backed garment photo storage, authorization, and display workflow.
 - [ ] Decide production deployment target for backend, PostgreSQL, and object storage.
 - [ ] Decide minimum supported iOS/iPadOS version before App Store preparation.
 - [ ] Complete real-device/manual release checklist sign-off for PhotosPicker/camera, privacy copy, Apple Sign In provider behavior, and release owner approval.
@@ -53,11 +66,13 @@ The data model is central. Storage locations are a user-defined tree. Garments a
 
 v1.0 MVP shipped on 2026-05-25 as a local milestone archive. The implemented system includes the universal iOS/iPadOS app, NestJS backend, OpenAPI contract, Prisma/PostgreSQL schema, household identity and authorization boundary, storage tree, garment intake with protected photos, search/path navigation, garment state transitions/history, review organization, and release-hardening evidence.
 
-The current codebase has about 14k lines of Swift/TypeScript/Python source and tests. Backend automated tests and OpenAPI/Prisma validation pass in the recorded release evidence. iPhone and iPad simulator suites pass through XcodeBuildMCP. Direct shell `corepack pnpm verify:release` remains blocked in the Codex sandbox at CoreSimulator access and should be rerun outside this sandbox or replaced by the XcodeBuildMCP evidence for local audit purposes.
+The current codebase has about 14k lines of Swift/TypeScript/Python source and tests. Backend automated tests and OpenAPI/Prisma validation pass in the recorded release evidence. iPhone and iPad simulator suites pass through XcodeBuildMCP. Phase 9 also passed direct shell `corepack pnpm verify:release` after the iCloset design-system and entry-shell refresh.
 
 ## Next Milestone Goals
 
-The next milestone should start from fresh requirements. Candidate areas are production deployment, real-device release sign-off, production object storage, provider-level Sign in with Apple validation, CI wiring for the release gate, and any product refinements discovered during household usage.
+v1.1 focuses on two linked upgrades. First, the iOS app should stop feeling visually plain by adopting a refined, production-quality interface direction for a household inventory operations tool. The user-selected direction is a Swiss inventory command center: precise, data-rich, professional, compact, and touch-friendly. The app should use the user-visible `iCloset` name, and Liquid Glass should be applied as an iOS 26 functional layer rather than as decoration across all content.
+
+Second, garment photos should move onto a real MinIO-backed object storage path. The milestone should decide environment and credential details during requirements or phase planning, then implement backend storage, upload/read authorization, iOS remote photo rendering, configuration, and tests as a complete chain.
 
 ## Constraints
 
@@ -81,6 +96,8 @@ The next milestone should start from fresh requirements. Candidate areas are pro
 | Include full ERP foundation in v1 | User selected the Full ERP Base scope rather than a narrow inventory-only MVP | Validated in v1.0 |
 | Exclude styling and outfit recommendation from v1 | Prevents scope drift away from the household operations problem | Validated in v1.0 |
 | Define the target user as the household, not a gender or age group | The app manages clothes across family members with different ages and needs | Validated in v1.0 |
+| Use `iCloset` as the user-visible app name from v1.1 | The name better matches Apple-style iOS app naming while preserving the existing ECloset project/repo identity for now | Validated in Phase 9 |
+| Apply Liquid Glass selectively | Apple-style glass should support interaction and hierarchy, not reduce inventory readability by making every content card translucent | Validated in Phase 9 |
 
 ## Evolution
 
@@ -100,4 +117,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-25 after v1.0 milestone completion*
+*Last updated: 2026-05-26 after Phase 9 completion*

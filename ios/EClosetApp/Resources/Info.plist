@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>ECloset</string>
+	<string>iCloset</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -21,9 +21,9 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSCameraUsageDescription</key>
-	<string>ECloset uses the camera to attach garment photos.</string>
+	<string>iCloset 需要使用相机为衣物添加照片。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ECloset uses selected library photos to identify garments.</string>
+	<string>iCloset 需要访问你选择的照片来建立衣物记录。</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>
