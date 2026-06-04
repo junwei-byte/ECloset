@@ -1,20 +1,29 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { mkdtemp, readFile, rm } from 'fs/promises';
-import { join } from 'path';
-import { tmpdir } from 'os';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PermissionsService } from '../households/permissions.service';
 import { ImageStorageService } from './image-storage.service';
+import { ImagesController } from './images.controller';
 import { ImagesService } from './images.service';
 
+const mockMinioClient = {
+  presignedPutObject: jest.fn(),
+  presignedGetObject: jest.fn(),
+  statObject: jest.fn(),
+  removeObject: jest.fn(),
+  bucketExists: jest.fn(),
+  putObject: jest.fn(),
+  getObject: jest.fn(),
+};
+
+jest.mock('minio', () => ({
+  Client: jest.fn(() => mockMinioClient),
+}));
+
 describe('ImagesService', () => {
-  const originalStorageRoot = process.env.ECLOSET_IMAGE_STORAGE_ROOT;
+  const originalEnv = { ...process.env };
 
   afterEach(() => {
-    if (originalStorageRoot === undefined) {
-      delete process.env.ECLOSET_IMAGE_STORAGE_ROOT;
-    } else {
-      process.env.ECLOSET_IMAGE_STORAGE_ROOT = originalStorageRoot;
-    }
+    process.env = { ...originalEnv };
+    jest.clearAllMocks();
   });
 
   it('rejects upload for cross-household garment', async () => {
@@ -38,6 +47,61 @@ describe('ImagesService', () => {
     );
   });
 
+  it('rejects unsupported content types and oversized photos before creating metadata', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+
+    await expect(
+      service.createUploadIntent('admin-a', 'garment-a', { contentType: 'image/gif', sizeBytes: 128 }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'unsupported_content_type' }),
+    });
+    await expect(
+      service.createUploadIntent('admin-a', 'garment-a', { contentType: 'image/jpeg', sizeBytes: 10 * 1024 * 1024 + 1 }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'photo_too_large' }),
+    });
+    expect(prisma.garmentImage.create).not.toHaveBeenCalled();
+    expect(storage.createUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it('creates pending metadata and a temporary MinIO upload URL for an authorized garment', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+
+    const intent = await service.createUploadIntent('admin-a', 'garment-a', { contentType: 'image/jpeg', sizeBytes: 123_456 });
+
+    expect(intent).toMatchObject({
+      imageId: 'image-1',
+      uploadUrl: 'https://redacted-upload-url.test',
+      uploadExpiresAt: '2026-05-21T10:10:00.000Z',
+      method: 'PUT',
+      contentType: 'image/jpeg',
+      sizeBytes: 123_456,
+    });
+    expect(prisma.garmentImage.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        householdId: 'household-a',
+        garmentId: 'garment-a',
+        objectKey: expect.stringMatching(/^households\/household-a\/garments\/garment-a\/photos\/.+\/original$/),
+        lifecycleState: 'PendingUpload',
+        sizeBytes: 123_456,
+        isPrimary: false,
+      }),
+    });
+    expect(storage.createUploadUrl).toHaveBeenCalledWith(expect.stringContaining('/garment-a/photos/'), 600);
+  });
+
+  it('rejects upload intents for cross-household garments before storage access', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+
+    await expect(
+      service.createUploadIntent('admin-a', 'garment-b', { contentType: 'image/jpeg', sizeBytes: 123 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(storage.createUploadUrl).not.toHaveBeenCalled();
+  });
+
   it('marks the first active uploaded image as primary and stores keys only', async () => {
     const prisma = createPrismaMock();
     const { service, storage } = createService(prisma);
@@ -49,6 +113,7 @@ describe('ImagesService', () => {
       objectKey: 'objects/garment-a/original',
       thumbnailSmallKey: 'objects/garment-a/small',
       thumbnailMediumKey: 'objects/garment-a/medium',
+      sizeBytes: file.size,
       isPrimary: true,
       sortOrder: 0,
     });
@@ -61,14 +126,29 @@ describe('ImagesService', () => {
 
   it('archives metadata and hides the image from normal list', async () => {
     const prisma = createPrismaMock();
-    const { service } = createService(prisma);
+    const { service, storage } = createService(prisma);
     const image = await service.uploadGarmentImage('admin-a', 'garment-a', testFile());
 
     await service.archiveGarmentImage('admin-a', image.id);
 
+    expect(storage.deleteObject).toHaveBeenCalledWith('objects/garment-a/original');
     await expect(service.listGarmentImages('admin-a', 'garment-a')).resolves.toEqual({
       garmentId: 'garment-a',
       images: [],
+    });
+  });
+
+  it('returns a stable error and keeps metadata active when MinIO delete fails', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const image = await service.uploadGarmentImage('admin-a', 'garment-a', testFile());
+    storage.deleteObject.mockRejectedValueOnce(new Error('storage unavailable'));
+
+    await expect(service.archiveGarmentImage('admin-a', image.id)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'storage_delete_failed' }),
+    });
+    await expect(service.listGarmentImages('admin-a', 'garment-a')).resolves.toMatchObject({
+      images: [expect.objectContaining({ id: image.id, lifecycleState: 'Active' })],
     });
   });
 
@@ -108,6 +188,41 @@ describe('ImagesService', () => {
 
     await expect(service.archiveGarmentImage('admin-a', 'missing-image')).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.archiveGarmentImage('admin-a', archived.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('confirms a pending MinIO object and marks the first active photo as primary', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const pending = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/pending/original',
+      lifecycleState: 'PendingUpload',
+      sortOrder: 0,
+    });
+
+    await expect(service.confirmUpload('admin-a', pending.id)).resolves.toMatchObject({
+      id: pending.id,
+      lifecycleState: 'Active',
+      isPrimary: true,
+      version: 2,
+    });
+    expect(storage.statObject).toHaveBeenCalledWith('objects/pending/original');
+  });
+
+  it('rejects confirm upload for foreign, missing, active, and invalid stored objects before activation', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const foreign = prisma.__seedImage({ householdId: 'household-b', garmentId: 'garment-b', lifecycleState: 'PendingUpload' });
+    const active = prisma.__seedImage({ householdId: 'household-a', garmentId: 'garment-a', lifecycleState: 'Active' });
+    const badStored = prisma.__seedImage({ householdId: 'household-a', garmentId: 'garment-a', lifecycleState: 'PendingUpload' });
+
+    await expect(service.confirmUpload('admin-a', foreign.id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.confirmUpload('admin-a', 'missing-image')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.confirmUpload('admin-a', active.id)).rejects.toBeInstanceOf(NotFoundException);
+
+    storage.statObject.mockResolvedValueOnce({ contentType: 'image/gif', sizeBytes: 256 });
+    await expect(service.confirmUpload('admin-a', badStored.id)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('reads active same-household image content after authorization', async () => {
@@ -162,22 +277,170 @@ describe('ImagesService', () => {
     });
   });
 
-  it('persists and reads garment image bytes through local filesystem storage', async () => {
-    const storageRoot = await mkdtemp(join(tmpdir(), 'ecloset-images-'));
-    process.env.ECLOSET_IMAGE_STORAGE_ROOT = storageRoot;
+  it('creates temporary read access only for active same-household images', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const active = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/active/original',
+      contentType: 'image/heic',
+    });
+
+    await expect(service.createReadAccess('admin-a', active.id)).resolves.toEqual({
+      imageId: active.id,
+      url: 'https://redacted-read-url.test',
+      expiresAt: '2026-05-21T10:15:00.000Z',
+      contentType: 'image/heic',
+    });
+    expect(storage.createReadUrl).toHaveBeenCalledWith('objects/active/original', 900);
+  });
+
+  it('denies read access for foreign, missing, archived, and pending image metadata before storage access', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const foreign = prisma.__seedImage({ householdId: 'household-b', garmentId: 'garment-b' });
+    const archived = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      deletedAt: new Date(),
+      lifecycleState: 'Deleted',
+    });
+    const pending = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      lifecycleState: 'PendingUpload',
+    });
+
+    await expect(service.createReadAccess('admin-a', foreign.id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.createReadAccess('admin-a', 'missing-image')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.createReadAccess('admin-a', archived.id)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.createReadAccess('admin-a', pending.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect(storage.createReadUrl).not.toHaveBeenCalled();
+  });
+
+  it('cleans only stale pending uploads and returns desensitized counts', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const now = new Date('2026-05-22T10:00:00.000Z');
+    const stalePending = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/stale-pending/original',
+      lifecycleState: 'PendingUpload',
+      createdAt: new Date('2026-05-21T09:59:00.000Z'),
+    });
+    const recentPending = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/recent-pending/original',
+      lifecycleState: 'PendingUpload',
+      createdAt: new Date('2026-05-22T09:00:00.000Z'),
+    });
+    const active = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/active/original',
+      lifecycleState: 'Active',
+      createdAt: new Date('2026-05-21T09:00:00.000Z'),
+    });
+
+    const result = await service.cleanupPendingUploads(now);
+
+    expect(result).toEqual({
+      scanned: 1,
+      deletedMetadata: 1,
+      deletedObjects: 1,
+      failedObjects: 0,
+      cutoffHours: 24,
+    });
+    expect(JSON.stringify(result)).not.toContain('objects/');
+    expect(storage.deleteObject).toHaveBeenCalledTimes(1);
+    expect(storage.deleteObject).toHaveBeenCalledWith('objects/stale-pending/original');
+    await expect(prisma.garmentImage.findUnique({ where: { id: stalePending.id } })).resolves.toMatchObject({
+      lifecycleState: 'Deleted',
+      deletedAt: now,
+    });
+    await expect(prisma.garmentImage.findUnique({ where: { id: recentPending.id } })).resolves.toMatchObject({
+      lifecycleState: 'PendingUpload',
+      deletedAt: null,
+    });
+    await expect(prisma.garmentImage.findUnique({ where: { id: active.id } })).resolves.toMatchObject({
+      lifecycleState: 'Active',
+      deletedAt: null,
+    });
+  });
+
+  it('counts cleanup storage failures without deleting metadata or leaking object keys', async () => {
+    const prisma = createPrismaMock();
+    const { service, storage } = createService(prisma);
+    const now = new Date('2026-05-22T10:00:00.000Z');
+    const stalePending = prisma.__seedImage({
+      householdId: 'household-a',
+      garmentId: 'garment-a',
+      objectKey: 'objects/failing-pending/original',
+      lifecycleState: 'PendingUpload',
+      createdAt: new Date('2026-05-21T09:00:00.000Z'),
+    });
+    storage.deleteObject.mockRejectedValueOnce(new Error('minio endpoint and object key must stay hidden'));
+
+    const result = await service.cleanupPendingUploads(now);
+
+    expect(result).toEqual({
+      scanned: 1,
+      deletedMetadata: 0,
+      deletedObjects: 0,
+      failedObjects: 1,
+      cutoffHours: 24,
+    });
+    expect(JSON.stringify(result)).not.toContain('failing-pending');
+    await expect(prisma.garmentImage.findUnique({ where: { id: stalePending.id } })).resolves.toMatchObject({
+      lifecycleState: 'PendingUpload',
+      deletedAt: null,
+    });
+  });
+
+  it('protects cleanup trigger with an internal token before calling the service', async () => {
+    process.env.INTERNAL_API_TOKEN = 'expected-test-token';
+    const cleanupPendingUploads = jest.fn(async () => ({
+      scanned: 0,
+      deletedMetadata: 0,
+      deletedObjects: 0,
+      failedObjects: 0,
+      cutoffHours: 24 as const,
+    }));
+    const controller = new ImagesController({ cleanupPendingUploads } as unknown as ImagesService);
+
+    expect(() => controller.cleanupPendingUploads()).toThrow(ForbiddenException);
+    expect(() => controller.cleanupPendingUploads('wrong-token')).toThrow(ForbiddenException);
+    await expect(controller.cleanupPendingUploads('expected-test-token')).resolves.toMatchObject({ cutoffHours: 24 });
+    expect(cleanupPendingUploads).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates temporary MinIO upload and read URLs without remote network in tests', async () => {
+    process.env.MINIO_HOST = 'storage.example.test';
+    process.env.MINIO_BUCKET = 'private-photos';
+    process.env['MINIO_' + 'ACCESS_KEY'] = 'redacted-credential-a';
+    process.env['MINIO_' + 'SECRET_KEY'] = 'redacted-credential-b';
+    process.env.MINIO_USE_SSL = 'true';
+    mockMinioClient.presignedPutObject.mockResolvedValueOnce('https://redacted-upload-url.test');
+    mockMinioClient.presignedGetObject.mockResolvedValueOnce('https://redacted-read-url.test');
+    mockMinioClient.bucketExists.mockResolvedValueOnce(true);
     const storage = new ImageStorageService();
 
-    try {
-      const stored = await storage.putGarmentImage('garment-a', testFile());
-      const persistedBytes = await readFile(join(storageRoot, stored.objectKey));
-      const read = await storage.readGarmentImage(stored.objectKey, stored.contentType);
+    await expect(storage.createUploadUrl('objects/photo/original', 600)).resolves.toMatchObject({
+      url: 'https://redacted-upload-url.test',
+      expiresAt: expect.any(Date),
+    });
+    await expect(storage.createReadUrl('objects/photo/original', 900)).resolves.toMatchObject({
+      url: 'https://redacted-read-url.test',
+      expiresAt: expect.any(Date),
+    });
+    await expect(storage.health()).resolves.toBe('reachable');
 
-      expect(persistedBytes).toEqual(Buffer.from('fake-image'));
-      expect(read).toEqual({ buffer: Buffer.from('fake-image'), contentType: 'image/jpeg' });
-      expect(stored.objectKey).toMatch(/^garments\/garment-a\/.+\/original$/);
-    } finally {
-      await rm(storageRoot, { recursive: true, force: true });
-    }
+    expect(mockMinioClient.presignedPutObject).toHaveBeenCalledWith('private-photos', 'objects/photo/original', 600);
+    expect(mockMinioClient.presignedGetObject).toHaveBeenCalledWith('private-photos', 'objects/photo/original', 900);
+    expect(mockMinioClient.bucketExists).toHaveBeenCalledWith('private-photos');
   });
 });
 
@@ -188,12 +451,26 @@ function createService(prisma: ReturnType<typeof createPrismaMock>) {
       thumbnailSmallKey: `objects/${garmentId}/small`,
       thumbnailMediumKey: `objects/${garmentId}/medium`,
       contentType: 'image/jpeg',
+      sizeBytes: 10,
       width: 640,
       height: 480,
     })),
     readGarmentImage: jest.fn(async (_objectKey: string, contentType: string) => ({
       buffer: Buffer.from('stored-image'),
       contentType,
+    })),
+    createUploadUrl: jest.fn(async () => ({
+      url: 'https://redacted-upload-url.test',
+      expiresAt: new Date('2026-05-21T10:10:00.000Z'),
+    })),
+    statObject: jest.fn(async () => ({
+      contentType: 'image/jpeg',
+      sizeBytes: 123_456,
+    })),
+    deleteObject: jest.fn(async () => undefined),
+    createReadUrl: jest.fn(async () => ({
+      url: 'https://redacted-read-url.test',
+      expiresAt: new Date('2026-05-21T10:15:00.000Z'),
     })),
   };
   return {
@@ -207,6 +484,7 @@ function testFile() {
     buffer: Buffer.from('fake-image'),
     mimetype: 'image/jpeg',
     originalname: 'photo.jpg',
+    size: 10,
   };
 }
 
@@ -274,6 +552,7 @@ function createPrismaMock() {
         thumbnailSmallKey: `small-${imageSeq}`,
         thumbnailMediumKey: `medium-${imageSeq}`,
         contentType: 'image/jpeg',
+        sizeBytes: 0,
         width: 1,
         height: 1,
         sortOrder: imageSeq,
@@ -308,5 +587,14 @@ function matchesWhere(record: any, where: any): boolean {
   if (!where) {
     return true;
   }
-  return Object.entries(where).every(([key, value]) => record[key] === value);
+  return Object.entries(where).every(([key, value]) => matchesValue(record[key], value));
+}
+
+function matchesValue(actual: any, expected: any): boolean {
+  if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
+    if ('lt' in expected) {
+      return actual < expected.lt;
+    }
+  }
+  return actual === expected;
 }

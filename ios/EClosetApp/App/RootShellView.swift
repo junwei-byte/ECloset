@@ -25,7 +25,7 @@ struct RootShellView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
-    @State private var selectedSection: Section? = .system
+    @State private var selectedSection: Section? = .search
     @StateObject private var sessionStore: SessionStore
     private let apiClient: APIClient
 

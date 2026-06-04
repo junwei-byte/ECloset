@@ -10,12 +10,14 @@ struct StorageRootView: View {
     @State private var selectedNodeID: String?
     @State private var directGarments: [Garment] = []
     @State private var selectedGarmentForDetail: Garment?
+    @State private var pendingDetailUploadPhotos: [GarmentPhotoDraft] = []
     @State private var activeSheet: StorageSheet?
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var showingDeleteConfirmation = false
     @State private var showingBlockedDelete = false
     @State private var didApplyInitialSelection = false
+    @Environment(\.colorScheme) private var colorScheme
 
     init(apiClient: APIClient, sessionStore: SessionStore, initialSelectedNodeID: String? = nil) {
         self.apiClient = apiClient
@@ -31,9 +33,9 @@ struct StorageRootView: View {
                 compactLayout
             }
         }
-        .navigationTitle("Storage")
+        .navigationTitle("收纳")
         .toolbar {
-            Button("Add Storage Location", systemImage: "plus") {
+            Button("添加位置", systemImage: "plus") {
                 activeSheet = .add(parentId: nil)
             }
         }
@@ -44,21 +46,27 @@ struct StorageRootView: View {
         }
         .sheet(item: $selectedGarmentForDetail) { garment in
             NavigationStack {
-                GarmentDetailView(garment: garment, apiClient: apiClient, sessionStore: sessionStore) {
+                GarmentDetailView(
+                    garment: garment,
+                    apiClient: apiClient,
+                    sessionStore: sessionStore,
+                    initialUploadPhotos: initialUploadPhotos(for: garment)
+                ) {
+                    pendingDetailUploadPhotos = []
                     Task { await refreshSelectedNodeDirectGarments() }
                 }
             }
         }
-        .confirmationDialog("Delete Location", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
-            Button("Delete Location", role: .destructive) {
+        .confirmationDialog("删除位置", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
+            Button("删除位置", role: .destructive) {
                 Task { await archiveSelectedNode() }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("取消", role: .cancel) {}
         }
-        .alert("Cannot Delete Location", isPresented: $showingBlockedDelete) {
-            Button("OK", role: .cancel) {}
+        .alert("无法删除位置", isPresented: $showingBlockedDelete) {
+            Button("好", role: .cancel) {}
         } message: {
-            Text("Move or archive active garments in this location and its child locations before deleting it.")
+            Text("请先移动或归档这个位置及其子位置中的活跃衣物。")
         }
         .onAppear {
             loadCachedSnapshot()
@@ -80,17 +88,17 @@ struct StorageRootView: View {
             if nodes.isEmpty && !isLoading {
                 Section {
                     ContentUnavailableView {
-                        Label("Storage", systemImage: "archivebox")
+                        Label("收纳", systemImage: "archivebox")
                     } description: {
-                        Text("No storage locations yet.")
+                        Text("还没有收纳位置。")
                     } actions: {
-                        Button("Add Storage Location") {
+                        Button("添加位置") {
                             activeSheet = .add(parentId: nil)
                         }
                     }
                 }
             } else {
-                Section("Locations") {
+                Section("位置") {
                     StorageTreeView(nodes: nodes, selectedNodeID: $selectedNodeID) { node in
                         Task { await loadDirectGarments(for: node) }
                     }
@@ -98,7 +106,7 @@ struct StorageRootView: View {
                 }
 
                 if let selectedNode {
-                    Section("Selected Location") {
+                    Section("选中位置") {
                         StorageNodeDetailView(
                             node: selectedNode,
                             childLocations: childLocations(for: selectedNode),
@@ -116,6 +124,8 @@ struct StorageRootView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
         .refreshable {
             await load()
         }
@@ -124,14 +134,14 @@ struct StorageRootView: View {
     private var regularLayout: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                storageColumnHeader("Locations")
+                storageColumnHeader("收纳树", subtitle: "\(nodes.count) 个位置")
                 if nodes.isEmpty && !isLoading {
                     ContentUnavailableView {
-                        Label("Storage", systemImage: "archivebox")
+                        Label("收纳", systemImage: "archivebox")
                     } description: {
-                        Text("No storage locations yet.")
+                        Text("还没有收纳位置。")
                     } actions: {
-                        Button("Add Storage Location") {
+                        Button("添加位置") {
                             activeSheet = .add(parentId: nil)
                         }
                     }
@@ -147,7 +157,7 @@ struct StorageRootView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 0) {
-                storageColumnHeader("Location Detail")
+                storageColumnHeader("位置详情", subtitle: selectedNode?.fullPath ?? "选择一个收纳位置")
                 if let selectedNode {
                     StorageNodeDetailView(
                         node: selectedNode,
@@ -160,7 +170,7 @@ struct StorageRootView: View {
                         onDelete: { showingDeleteConfirmation = true }
                     )
                 } else {
-                    ContentUnavailableView("Select a location", systemImage: "archivebox", description: Text("Select a storage location or add a top-level location."))
+                    ContentUnavailableView("选择位置", systemImage: "archivebox", description: Text("选择一个收纳位置，或添加顶层位置。"))
                 }
             }
             .frame(minWidth: 280, idealWidth: 360)
@@ -168,44 +178,49 @@ struct StorageRootView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 0) {
-                storageColumnHeader("Direct Garments")
+                storageColumnHeader("直属衣物", subtitle: selectedNode == nil ? "选择位置后显示" : "\(directGarments.count) 件")
                 directGarmentList
             }
             .frame(minWidth: 360, maxWidth: .infinity)
         }
-        .background(Color(red: 0.969, green: 0.973, blue: 0.965))
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
     }
 
     private var directGarmentList: some View {
         List {
             if selectedNode == nil {
-                ContentUnavailableView("Select a location", systemImage: "tshirt", description: Text("Direct garments for one location appear here."))
+                ContentUnavailableView("选择位置", systemImage: "tshirt", description: Text("这里会显示某个位置的直属衣物。"))
             } else if directGarments.isEmpty {
-                Text("No direct garments")
-                    .foregroundStyle(.secondary)
+                Text("这里还没有直属衣物")
+                    .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
             } else {
                 ForEach(directGarments) { garment in
                     Button {
                         selectedGarmentForDetail = garment
                     } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: IClosetTheme.Spacing.sm) {
                             Image(systemName: "tshirt")
-                                .frame(width: 44, height: 44)
-                                .background(Color.secondary.opacity(0.12))
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            VStack(alignment: .leading, spacing: 4) {
+                                .foregroundStyle(IClosetTheme.ColorToken.accentPrimary)
+                                .frame(width: 48, height: 48)
+                                .background(IClosetTheme.ColorToken.surfaceMuted, in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.sm, style: .continuous))
+                            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xxs) {
                                 Text(garment.name)
+                                    .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
                                 Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(IClosetTheme.Typography.caption)
+                                    .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
                             }
+                            Spacer(minLength: IClosetTheme.Spacing.xs)
                         }
+                        .frame(minHeight: 56)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
     }
 
     private var selectedNode: StorageNode? {
@@ -213,13 +228,20 @@ struct StorageRootView: View {
         return nodes.first { $0.id == selectedNodeID }
     }
 
-    private func storageColumnHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.headline)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+    private func storageColumnHeader(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xxs) {
+            Text(title)
+                .font(IClosetTheme.Typography.heading)
+                .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+            Text(subtitle)
+                .font(IClosetTheme.Typography.caption)
+                .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+                .lineLimit(1)
+        }
+            .padding(.horizontal, IClosetTheme.Spacing.md)
+            .padding(.vertical, IClosetTheme.Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background)
+            .background(IClosetTheme.ColorToken.surface(for: colorScheme))
     }
 
     @ViewBuilder
@@ -242,10 +264,13 @@ struct StorageRootView: View {
                 mode: .create,
                 preselectedStorageNodeId: storageNodeId,
                 apiClient: apiClient,
-                sessionStore: sessionStore
-            ) { _ in
+                sessionStore: sessionStore,
+                onSavedWithPhotos: { garment, photos in
+                    pendingDetailUploadPhotos = photos
+                selectedGarmentForDetail = garment
                 Task { await load() }
-            }
+                }
+            )
         }
     }
 
@@ -278,7 +303,7 @@ struct StorageRootView: View {
                 directGarments = []
             }
         } catch {
-            errorMessage = "Could not load storage locations. Check the connection and try again."
+            errorMessage = "暂时无法加载收纳位置，请检查连接后重试。"
         }
     }
 
@@ -302,6 +327,11 @@ struct StorageRootView: View {
     private func refreshSelectedNodeDirectGarments() async {
         guard let selectedNode else { return }
         await loadDirectGarments(for: selectedNode)
+    }
+
+    private func initialUploadPhotos(for garment: Garment) -> [GarmentPhotoDraft] {
+        guard selectedGarmentForDetail?.id == garment.id else { return [] }
+        return pendingDetailUploadPhotos
     }
 
     private func ensureSelectedNode() {

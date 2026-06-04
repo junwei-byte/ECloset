@@ -4,38 +4,52 @@ struct GarmentsRecentListView: View {
     let apiClient: APIClient
     @ObservedObject var sessionStore: SessionStore
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var garments: [Garment] = []
     @State private var isShowingForm = false
     @State private var selectedGarment: Garment?
+    @State private var pendingDetailUploadPhotos: [GarmentPhotoDraft] = []
     @State private var errorMessage: String?
 
     var body: some View {
-        List {
-            if let errorMessage {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+                if let errorMessage {
                     Text(errorMessage)
-                        .foregroundStyle(.red)
+                        .font(IClosetTheme.Typography.caption)
+                        .foregroundStyle(IClosetTheme.ColorToken.error)
+                        .padding(IClosetTheme.Spacing.md)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(IClosetTheme.ColorToken.error.opacity(0.1), in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
                 }
-            }
 
-            Section {
+                IClosetSectionHeader(title: "衣物", subtitle: "\(garments.count) 件最近记录") {
+                    IClosetButton("添加", systemImage: "plus", variant: .quiet) {
+                        isShowingForm = true
+                    }
+                }
+
                 if garments.isEmpty {
-                    ContentUnavailableView("No garments yet", systemImage: "tshirt", description: Text("Add garments with owner, season, fit, state, and storage location."))
+                    emptyState
                 } else {
-                    ForEach(garments) { garment in
-                        Button {
-                            selectedGarment = garment
-                        } label: {
-                            GarmentRow(garment: garment)
+                    LazyVStack(spacing: IClosetTheme.Spacing.sm) {
+                        ForEach(garments) { garment in
+                            Button {
+                                selectedGarment = garment
+                            } label: {
+                                GarmentRow(garment: garment)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
+            .padding(IClosetTheme.Spacing.md)
         }
-        .navigationTitle("Garments")
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
+        .navigationTitle("衣物")
         .toolbar {
-            Button("Add Garment", systemImage: "plus") {
+            Button("添加衣物", systemImage: "plus") {
                 isShowingForm = true
             }
         }
@@ -45,16 +59,24 @@ struct GarmentsRecentListView: View {
                     mode: .create,
                     preselectedStorageNodeId: nil,
                     apiClient: apiClient,
-                    sessionStore: sessionStore
-                ) { garment in
+                    sessionStore: sessionStore,
+                    onSavedWithPhotos: { garment, photos in
+                        pendingDetailUploadPhotos = photos
                     selectedGarment = garment
                     Task { await load() }
-                }
+                    }
+                )
             }
         }
         .sheet(item: $selectedGarment) { garment in
             NavigationStack {
-                GarmentDetailView(garment: garment, apiClient: apiClient, sessionStore: sessionStore) {
+                GarmentDetailView(
+                    garment: garment,
+                    apiClient: apiClient,
+                    sessionStore: sessionStore,
+                    initialUploadPhotos: initialUploadPhotos(for: garment)
+                ) {
+                    pendingDetailUploadPhotos = []
                     Task { await load() }
                 }
             }
@@ -70,6 +92,27 @@ struct GarmentsRecentListView: View {
         }
     }
 
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+            Label("还没有衣物记录", systemImage: "tshirt")
+                .font(IClosetTheme.Typography.heading)
+                .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+            Text("添加衣物、归属人、状态和收纳位置后，这里会显示最近记录。")
+                .font(IClosetTheme.Typography.body)
+                .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+            IClosetButton("添加衣物", systemImage: "plus") {
+                isShowingForm = true
+            }
+        }
+        .padding(IClosetTheme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IClosetTheme.ColorToken.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                .stroke(IClosetTheme.ColorToken.divider)
+        }
+    }
+
     private func load() async {
         guard let accessToken = sessionStore.bearerToken() else { return }
         loadCachedSnapshot()
@@ -79,7 +122,7 @@ struct GarmentsRecentListView: View {
             garments = bootstrap.recentGarments
             errorMessage = nil
         } catch {
-            errorMessage = "Could not load garments. Check the connection and try again."
+            errorMessage = "暂时无法加载衣物，请检查连接后重试。"
         }
     }
 
@@ -89,32 +132,81 @@ struct GarmentsRecentListView: View {
         }
         garments = cachedGarments
     }
+
+    private func initialUploadPhotos(for garment: Garment) -> [GarmentPhotoDraft] {
+        guard selectedGarment?.id == garment.id else { return [] }
+        return pendingDetailUploadPhotos
+    }
 }
 
 private struct GarmentRow: View {
     let garment: Garment
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "tshirt")
-                .frame(width: 56, height: 56)
-                .background(Color.secondary.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(garment.name)
-                    .foregroundStyle(.primary)
+        HStack(alignment: .top, spacing: IClosetTheme.Spacing.sm) {
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: IClosetTheme.Radius.sm, style: .continuous)
+                    .fill(IClosetTheme.ColorToken.surfaceMuted.opacity(colorScheme == .dark ? 0.22 : 0.9))
+                    .frame(width: 64, height: 72)
+                    .overlay {
+                        Image(systemName: "tshirt")
+                            .font(.system(size: IClosetTheme.IconSize.lg, weight: .medium))
+                            .foregroundStyle(IClosetTheme.ColorToken.accentPrimary)
+                    }
+
+                if (garment.images ?? []).isEmpty == false {
+                    Image(systemName: "photo.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(5)
+                        .background(IClosetTheme.ColorToken.success, in: Circle())
+                        .padding(5)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xs) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(garment.name)
+                        .font(IClosetTheme.Typography.label)
+                        .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+                        .lineLimit(2)
+                    Spacer()
+                    IClosetStatusBadge(title: garment.currentState.label, style: statusStyle)
+                }
                 Text(garment.ownerDisplayName)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(IClosetTheme.Typography.caption)
+                    .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
                 Text(garment.storageFullPath)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(IClosetTheme.Typography.caption)
+                    .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
                     .lineLimit(2)
-                Text("\(garment.fitStatus.label) · \(garment.currentState.label)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(garment.fitStatus.label)
+                    .font(IClosetTheme.Typography.caption)
+                    .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
             }
         }
-        .padding(.vertical, 6)
+        .padding(IClosetTheme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IClosetTheme.ColorToken.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                .stroke(IClosetTheme.ColorToken.divider)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statusStyle: IClosetStatusStyle {
+        switch garment.currentState {
+        case .inCloset:
+            .success
+        case .toWash:
+            .warning
+        case .lentOut:
+            .info
+        case .declutterCandidate:
+            .error
+        }
     }
 }

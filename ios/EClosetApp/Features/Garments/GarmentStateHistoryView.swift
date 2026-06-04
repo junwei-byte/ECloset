@@ -22,14 +22,14 @@ struct GarmentStateHistoryView: View {
                 if isLoading && history.isEmpty {
                     HStack {
                         ProgressView()
-                        Text("Loading history")
+                        Text("正在加载历史")
                             .foregroundStyle(.secondary)
                     }
                 } else if history.isEmpty {
                     ContentUnavailableView {
-                        Label("No state history yet", systemImage: "clock.arrow.circlepath")
+                        Label("还没有状态历史", systemImage: "clock.arrow.circlepath")
                     } description: {
-                        Text("State changes will appear here after this garment is updated.")
+                        Text("更新衣物状态后，历史记录会显示在这里。")
                     }
                 } else {
                     ForEach(history) { event in
@@ -38,7 +38,7 @@ struct GarmentStateHistoryView: View {
                 }
             }
         }
-        .navigationTitle("State History")
+        .navigationTitle("状态历史")
         .task {
             await loadHistory()
         }
@@ -62,7 +62,7 @@ struct GarmentStateHistoryView: View {
             )
             history = response.history
         } catch {
-            errorMessage = "Could not load state history. Check the connection and try again."
+            errorMessage = "暂时无法加载状态历史，请检查连接后重试。"
         }
     }
 }
@@ -81,26 +81,26 @@ struct StateTransitionNoteSheet: View {
                 Section {
                     Text(targetState.label)
                         .font(.headline)
-                    Text("Add a note for this state change, or skip it.")
+                    Text("可以为这次状态变化添加备注，也可以跳过。")
                         .foregroundStyle(.secondary)
-                    TextField("Optional note", text: $note, axis: .vertical)
+                    TextField("可选备注", text: $note, axis: .vertical)
                         .lineLimit(3...6)
                 }
             }
-            .navigationTitle("Update State")
+            .navigationTitle("更新状态")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button("取消") {
                         dismiss()
                     }
                 }
                 ToolbarItemGroup(placement: .confirmationAction) {
-                    Button("Skip Note") {
+                    Button("跳过备注") {
                         dismiss()
                         onSkip()
                     }
-                    Button("Update State") {
+                    Button("更新") {
                         dismiss()
                         onUpdate(note)
                     }
@@ -121,7 +121,7 @@ struct GarmentStateHistoryRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.body.weight(.medium))
-                    Text("by \(actorDisplayName)")
+                    Text("由 \(actorDisplayName)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -146,14 +146,14 @@ struct GarmentStateHistoryRowView: View {
 
     private var title: String {
         if let previousState = history.previousState {
-            return "\(previousState.label) -> \(history.newState.label)"
+            return "\(previousState.label) → \(history.newState.label)"
         }
-        return "Created as \(history.newState.label)"
+        return "创建为 \(history.newState.label)"
     }
 
     private var actorDisplayName: String {
         let trimmed = history.actorDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Unknown user" : trimmed
+        return trimmed.isEmpty ? "未知用户" : trimmed
     }
 
     private var relativeTime: String {

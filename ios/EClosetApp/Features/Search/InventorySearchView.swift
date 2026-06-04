@@ -3,12 +3,15 @@ import SwiftUI
 struct InventorySearchView: View {
     let apiClient: APIClient
     @ObservedObject var sessionStore: SessionStore
+    private let remoteImageService = RemoteImageService()
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @State private var query = GarmentSearchQuery()
     @State private var results: [Garment] = []
     @State private var total = 0
     @State private var selectedGarment: Garment?
+    @State private var pendingDetailUploadPhotos: [GarmentPhotoDraft] = []
     @State private var selectedStorageNodeID: String?
     @State private var storageRoute: StorageRoute?
     @State private var isShowingFilters = false
@@ -25,10 +28,9 @@ struct InventorySearchView: View {
                 compactLayout
             }
         }
-        .navigationTitle("Search")
-        .searchable(text: $query.keyword, prompt: "Search garments")
+        .navigationTitle("总览")
         .toolbar {
-            Button("Add Garment", systemImage: "plus") {
+            Button("添加衣物", systemImage: "plus") {
                 isShowingAddGarment = true
             }
         }
@@ -40,10 +42,10 @@ struct InventorySearchView: View {
                     storageNodes: storageNodes,
                     onClear: clearFilters
                 )
-                .navigationTitle("Filters")
+                .navigationTitle("筛选")
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { isShowingFilters = false }
+                        Button("完成") { isShowingFilters = false }
                     }
                 }
             }
@@ -54,16 +56,24 @@ struct InventorySearchView: View {
                     mode: .create,
                     preselectedStorageNodeId: selectedStorageNodeID,
                     apiClient: apiClient,
-                    sessionStore: sessionStore
-                ) { garment in
+                    sessionStore: sessionStore,
+                    onSavedWithPhotos: { garment, photos in
+                        pendingDetailUploadPhotos = photos
                     selectedGarment = garment
                     scheduleSearch(delayNanoseconds: 0)
-                }
+                    }
+                )
             }
         }
         .sheet(item: compactSelectedGarment) { garment in
             NavigationStack {
-                GarmentDetailView(garment: garment, apiClient: apiClient, sessionStore: sessionStore) {
+                GarmentDetailView(
+                    garment: garment,
+                    apiClient: apiClient,
+                    sessionStore: sessionStore,
+                    initialUploadPhotos: initialUploadPhotos(for: garment)
+                ) {
+                    pendingDetailUploadPhotos = []
                     scheduleSearch(delayNanoseconds: 0)
                 }
             }
@@ -83,25 +93,20 @@ struct InventorySearchView: View {
     }
 
     private var compactLayout: some View {
-        List {
-            topStatusSection
+        ScrollView {
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.lg) {
+                dashboardPanel(isRegular: false)
+                searchCommandSurface
 
-            if let errorMessage {
-                Section {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
+                if let errorMessage {
+                    errorBanner(errorMessage)
                 }
-            }
 
-            Section {
-                if results.isEmpty && !isLoading {
-                    emptyState
-                } else {
-                    resultRows
-                }
+                resultsPanel
             }
+            .padding(IClosetTheme.Spacing.md)
         }
-        .listStyle(.insetGrouped)
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
         .refreshable {
             await search()
         }
@@ -109,67 +114,199 @@ struct InventorySearchView: View {
 
     private var regularLayout: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                columnHeader("Filters")
-                GarmentSearchFilterView(
-                    query: $query,
-                    familyMembers: familyMembers,
-                    storageNodes: storageNodes,
-                    onClear: clearFilters
-                )
+            ScrollView {
+                VStack(alignment: .leading, spacing: IClosetTheme.Spacing.lg) {
+                    dashboardPanel(isRegular: true)
+
+                    IClosetSurface {
+                        IClosetSectionHeader(title: "详细筛选", subtitle: "归属人、分类、季节、状态与位置")
+                        GarmentSearchFilterView(
+                            query: $query,
+                            familyMembers: familyMembers,
+                            storageNodes: storageNodes,
+                            onClear: clearFilters
+                        )
+                    }
+                }
+                .padding(IClosetTheme.Spacing.md)
             }
-            .frame(minWidth: 280, idealWidth: 320, maxWidth: 380)
+            .frame(minWidth: 320, idealWidth: 380, maxWidth: 440)
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 0) {
-                columnHeader("Results")
-                List {
-                    topStatusSection
-                    if let errorMessage {
-                        Section {
-                            Text(errorMessage)
-                                .foregroundStyle(.red)
-                        }
-                    }
-                    if results.isEmpty && !isLoading {
-                        emptyState
-                    } else {
-                        resultRows
-                    }
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+                searchCommandSurface
+                    .padding(.horizontal, IClosetTheme.Spacing.md)
+                    .padding(.top, IClosetTheme.Spacing.md)
+
+                if let errorMessage {
+                    errorBanner(errorMessage)
+                        .padding(.horizontal, IClosetTheme.Spacing.md)
                 }
-                .listStyle(.plain)
+
+                ScrollView {
+                    resultsPanel
+                        .padding(.horizontal, IClosetTheme.Spacing.md)
+                        .padding(.bottom, IClosetTheme.Spacing.md)
+                }
                 .refreshable {
                     await search()
                 }
             }
-            .frame(minWidth: 360, idealWidth: 440)
+            .frame(minWidth: 380, idealWidth: 460)
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 0) {
-                columnHeader("Detail / Location")
-                detailColumn
-            }
-            .frame(minWidth: 420, maxWidth: .infinity)
+            detailColumn
+                .frame(minWidth: 420, maxWidth: .infinity)
         }
-        .background(Color(red: 0.969, green: 0.973, blue: 0.965))
+        .background(IClosetTheme.ColorToken.background(for: colorScheme))
     }
 
-    @ViewBuilder
-    private var topStatusSection: some View {
-        Section {
-            HStack {
-                Button("Edit Filters", systemImage: "line.3.horizontal.decrease.circle") {
-                    isShowingFilters = true
+    private func dashboardPanel(isRegular: Bool) -> some View {
+        IClosetSurface {
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+                IClosetSectionHeader(
+                    title: sessionStore.bootstrap?.household?.name ?? "家庭衣橱",
+                    subtitle: dashboardSubtitle
+                ) {
+                    IClosetStatusBadge(title: syncStatusTitle, style: syncStatusStyle)
                 }
-                .disabled(horizontalSizeClass == .regular)
 
-                Spacer()
+                LazyVGrid(columns: metricColumns(isRegular: isRegular), spacing: IClosetTheme.Spacing.sm) {
+                    IClosetMetricCard(title: "衣物", value: "\(dashboardGarmentCount)", systemImage: "tshirt", detail: "已加载记录", status: .success)
+                    IClosetMetricCard(title: "收纳点", value: "\(storageNodes.count)", systemImage: "archivebox", detail: "树形位置", status: .info)
+                    IClosetMetricCard(title: "待清洗", value: "\(toWashCount)", systemImage: "washer", detail: "来自已加载衣物", status: toWashCount > 0 ? .warning : .neutral)
+                    IClosetMetricCard(title: "有照片", value: "\(photoBackedCount)", systemImage: "photo", detail: "照片状态信号", status: photoBackedCount > 0 ? .success : .neutral)
+                }
 
-                Text(summaryText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if hasInventoryData {
+                    recentActivity
+                } else {
+                    emptyDashboardGuide
+                }
+
+                quickActions
+            }
+        }
+    }
+
+    private var searchCommandSurface: some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.sm) {
+            IClosetGlassToolbar {
+                HStack(spacing: IClosetTheme.Spacing.xs) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+                    TextField("搜索衣物、分类、位置", text: $query.keyword)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(IClosetTheme.Typography.body)
+                        .submitLabel(.search)
+                }
+            } trailing: {
+                Button {
+                    isShowingFilters = true
+                } label: {
+                    Label("筛选", systemImage: "line.3.horizontal.decrease.circle")
+                        .font(IClosetTheme.Typography.label)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("打开筛选")
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: IClosetTheme.Spacing.xs) {
+                    ForEach(activeFilterChips) { chip in
+                        IClosetChip(chip.title, systemImage: chip.systemImage, isSelected: chip.isSelected)
+                    }
+                }
+                .padding(.vertical, IClosetTheme.Spacing.xxs)
+            }
+
+            Text(summaryText)
+                .font(IClosetTheme.Typography.caption)
+                .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+        }
+    }
+
+    private var resultsPanel: some View {
+        IClosetSurface {
+            VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+                IClosetSectionHeader(title: "衣物结果", subtitle: resultSubtitle) {
+                    if query.hasActiveFilters {
+                        Button("清除") {
+                            clearFilters()
+                        }
+                        .font(IClosetTheme.Typography.caption)
+                        .foregroundStyle(IClosetTheme.ColorToken.accentPrimary)
+                        .frame(minHeight: 44)
+                    }
+                }
+
+                if results.isEmpty && !isLoading {
+                    emptyState
+                } else {
+                    LazyVStack(spacing: IClosetTheme.Spacing.sm) {
+                        resultRows
+                    }
+                }
+            }
+        }
+    }
+
+    private var recentActivity: some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.sm) {
+            IClosetSectionHeader(title: "最近活动", subtitle: "来自当前已同步的衣物记录")
+            ForEach(recentDashboardGarments) { garment in
+                HStack(spacing: IClosetTheme.Spacing.sm) {
+                    Image(systemName: "tshirt")
+                        .frame(width: 36, height: 36)
+                        .foregroundStyle(IClosetTheme.ColorToken.accentPrimary)
+                        .background(IClosetTheme.ColorToken.surfaceMuted, in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.sm, style: .continuous))
+                    VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xxs) {
+                        Text(garment.name)
+                            .font(IClosetTheme.Typography.label)
+                            .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+                            .lineLimit(1)
+                        Text("\(garment.ownerDisplayName) · \(garment.currentState.label)")
+                            .font(IClosetTheme.Typography.caption)
+                            .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: IClosetTheme.Spacing.xs)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var emptyDashboardGuide: some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xs) {
+            Label("还没有衣物记录", systemImage: "tray")
+                .font(IClosetTheme.Typography.heading)
+                .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+            Text("添加衣物、归属人和收纳位置后，iCloset 会帮助全家快速找到它们。")
+                .font(IClosetTheme.Typography.body)
+                .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(IClosetTheme.Spacing.md)
+        .background(IClosetTheme.ColorToken.surfaceMuted.opacity(colorScheme == .dark ? 0.18 : 0.72), in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
+    }
+
+    private var quickActions: some View {
+        HStack(spacing: IClosetTheme.Spacing.sm) {
+            IClosetButton("添加衣物", systemImage: "plus") {
+                isShowingAddGarment = true
+            }
+            IClosetButton("刷新", systemImage: "arrow.clockwise", variant: .secondary, isLoading: isLoading) {
+                Task { await search() }
+            }
+            if query.hasActiveFilters {
+                IClosetButton("清除筛选", systemImage: "xmark.circle", variant: .quiet) {
+                    clearFilters()
+                }
             }
         }
     }
@@ -179,6 +316,9 @@ struct InventorySearchView: View {
         ForEach(results) { garment in
             GarmentSearchResultRow(
                 garment: garment,
+                apiClient: apiClient,
+                accessToken: sessionStore.bearerToken(),
+                remoteImageService: remoteImageService,
                 onOpenDetail: { selectedGarment = garment },
                 onOpenStorage: {
                     openStorageLocation(garment.storageNodeId)
@@ -188,50 +328,82 @@ struct InventorySearchView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("No garments match these filters", systemImage: "magnifyingglass")
-        } description: {
-            Text("Adjust the search or clear filters to see more household garments.")
-        } actions: {
-            HStack(spacing: 16) {
-                Button("Clear Filters", systemImage: "xmark.circle") {
-                    clearFilters()
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+            Label(query.hasActiveFilters ? "没有符合筛选的衣物" : "还没有衣物记录", systemImage: query.hasActiveFilters ? "magnifyingglass" : "tshirt")
+                .font(IClosetTheme.Typography.heading)
+                .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+            Text(query.hasActiveFilters ? "调整搜索或清除筛选后再查看全家的衣物。" : "先添加一件衣物，并指定归属人和收纳位置。")
+                .font(IClosetTheme.Typography.body)
+                .foregroundStyle(IClosetTheme.ColorToken.secondaryText(for: colorScheme))
+            HStack(spacing: IClosetTheme.Spacing.sm) {
+                if query.hasActiveFilters {
+                    IClosetButton("清除筛选", systemImage: "xmark.circle", variant: .secondary) {
+                        clearFilters()
+                    }
                 }
-                Button("Add Garment", systemImage: "plus") {
+                IClosetButton("添加衣物", systemImage: "plus") {
                     isShowingAddGarment = true
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
     private var detailColumn: some View {
         if let selectedGarment {
             NavigationStack {
-                GarmentDetailView(garment: selectedGarment, apiClient: apiClient, sessionStore: sessionStore) {
+                GarmentDetailView(
+                    garment: selectedGarment,
+                    apiClient: apiClient,
+                    sessionStore: sessionStore,
+                    initialUploadPhotos: initialUploadPhotos(for: selectedGarment)
+                ) {
+                    pendingDetailUploadPhotos = []
                     scheduleSearch(delayNanoseconds: 0)
                 }
             }
         } else if let selectedStorageNodeID, let selectedStorageNode {
-            List {
-                Section("Selected Location") {
-                    Text(selectedStorageNode.fullPath)
-                        .font(.headline)
-                    Text("\(selectedStorageNode.directGarmentCount) direct garments · \(selectedStorageNode.subtreeGarmentCount) total garments")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    NavigationLink {
-                        StorageRootView(apiClient: apiClient, sessionStore: sessionStore, initialSelectedNodeID: selectedStorageNodeID)
-                    } label: {
-                        Label("Open Storage Location", systemImage: "archivebox")
+            ScrollView {
+                IClosetSurface {
+                    VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+                        IClosetSectionHeader(title: "选中位置", subtitle: selectedStorageNode.fullPath)
+                        HStack(spacing: IClosetTheme.Spacing.sm) {
+                            IClosetMetricCard(title: "直属衣物", value: "\(selectedStorageNode.directGarmentCount)", systemImage: "tshirt", detail: "当前节点", status: .info)
+                            IClosetMetricCard(title: "总衣物", value: "\(selectedStorageNode.subtreeGarmentCount)", systemImage: "archivebox", detail: "含子位置", status: .success)
+                        }
+                        NavigationLink {
+                            StorageRootView(apiClient: apiClient, sessionStore: sessionStore, initialSelectedNodeID: selectedStorageNodeID)
+                        } label: {
+                            Label("打开收纳位置", systemImage: "archivebox")
+                                .font(IClosetTheme.Typography.label)
+                                .frame(minHeight: 44)
+                        }
                     }
                 }
+                .padding(IClosetTheme.Spacing.md)
             }
-            .listStyle(.insetGrouped)
+            .background(IClosetTheme.ColorToken.background(for: colorScheme))
         } else {
-            ContentUnavailableView("Select a garment", systemImage: "tshirt", description: Text("Open a result or storage location from the list."))
+            ContentUnavailableView("选择一件衣物", systemImage: "tshirt", description: Text("从结果中打开衣物，或查看对应收纳位置。"))
+                .background(IClosetTheme.ColorToken.background(for: colorScheme))
+        }
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(spacing: IClosetTheme.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(IClosetTheme.ColorToken.error)
+            Text(message)
+                .font(IClosetTheme.Typography.caption)
+                .foregroundStyle(IClosetTheme.ColorToken.primaryText(for: colorScheme))
+            Spacer(minLength: IClosetTheme.Spacing.xs)
+        }
+        .padding(IClosetTheme.Spacing.md)
+        .background(IClosetTheme.ColorToken.error.opacity(0.1), in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                .stroke(IClosetTheme.ColorToken.error.opacity(0.22))
         }
     }
 
@@ -258,13 +430,32 @@ struct InventorySearchView: View {
 
     private var summaryText: String {
         if isLoading {
-            return "Loading..."
+            return "正在同步衣物结果..."
         }
         let activeCount = activeFilterCount
         if activeCount == 0 {
-            return "\(total) garments"
+            return "共 \(total) 件衣物"
         }
-        return "\(total) garments · \(activeCount) filters"
+        return "共 \(total) 件衣物 · \(activeCount) 个筛选"
+    }
+
+    private var resultSubtitle: String {
+        isLoading ? "正在加载最新结果" : summaryText
+    }
+
+    private var dashboardSubtitle: String {
+        if let household = sessionStore.bootstrap?.household?.name, !household.isEmpty {
+            return "\(household) · 家庭衣物调度"
+        }
+        return "家庭衣物调度"
+    }
+
+    private var syncStatusTitle: String {
+        sessionStore.bootstrap?.serverVersion == nil ? "本地缓存" : "云端同步"
+    }
+
+    private var syncStatusStyle: IClosetStatusStyle {
+        sessionStore.bootstrap?.serverVersion == nil ? .warning : .success
     }
 
     private var activeFilterCount: Int {
@@ -279,13 +470,73 @@ struct InventorySearchView: View {
         return count
     }
 
-    private func columnHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.headline)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background)
+    private var activeFilterChips: [FilterChipData] {
+        var chips: [FilterChipData] = []
+        let keyword = query.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !keyword.isEmpty {
+            chips.append(.init(title: "关键词 \(keyword)", systemImage: "magnifyingglass", isSelected: true))
+        }
+        if let ownerId = query.ownerId, let member = familyMembers.first(where: { $0.id == ownerId }) {
+            chips.append(.init(title: member.displayName, systemImage: "person", isSelected: true))
+        }
+        if let categoryKey = query.categoryKey {
+            chips.append(.init(title: label(for: categoryKey, in: DefaultDictionaries.categories), systemImage: "tag", isSelected: true))
+        }
+        if let storageNodeId = query.storageNodeId, let node = storageNodes.first(where: { $0.id == storageNodeId }) {
+            chips.append(.init(title: node.fullPath, systemImage: "archivebox", isSelected: true))
+        }
+        for season in query.seasonKeys.sorted() {
+            chips.append(.init(title: label(for: season, in: DefaultDictionaries.seasons), systemImage: "leaf", isSelected: true))
+        }
+        if let state = query.state {
+            chips.append(.init(title: state.label, systemImage: state.systemImageName, isSelected: true))
+        }
+        if let fitStatus = query.fitStatus {
+            chips.append(.init(title: fitStatus.label, systemImage: "ruler", isSelected: true))
+        }
+        if chips.isEmpty {
+            chips.append(.init(title: "全部衣物", systemImage: "square.grid.2x2", isSelected: false))
+        }
+        return chips
+    }
+
+    private var dashboardGarmentCount: Int {
+        max(total, allKnownGarments.count)
+    }
+
+    private var toWashCount: Int {
+        allKnownGarments.filter { $0.currentState == .toWash }.count
+    }
+
+    private var photoBackedCount: Int {
+        allKnownGarments.filter { ($0.images ?? []).isEmpty == false }.count
+    }
+
+    private var hasInventoryData: Bool {
+        dashboardGarmentCount > 0 || !storageNodes.isEmpty || !familyMembers.isEmpty
+    }
+
+    private var recentDashboardGarments: [Garment] {
+        Array(allKnownGarments.sorted { $0.updatedAt > $1.updatedAt }.prefix(3))
+    }
+
+    private var allKnownGarments: [Garment] {
+        var byId: [String: Garment] = [:]
+        for garment in sessionStore.bootstrap?.recentGarments ?? [] {
+            byId[garment.id] = garment
+        }
+        for garment in results {
+            byId[garment.id] = garment
+        }
+        return Array(byId.values)
+    }
+
+    private func metricColumns(isRegular: Bool) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: IClosetTheme.Spacing.sm), count: isRegular ? 2 : 2)
+    }
+
+    private func label(for id: String, in entries: [DictionaryFallbackEntry]) -> String {
+        entries.first { $0.id == id }?.label ?? id
     }
 
     private func clearFilters() {
@@ -299,6 +550,11 @@ struct InventorySearchView: View {
         if horizontalSizeClass != .regular {
             storageRoute = StorageRoute(id: storageNodeID)
         }
+    }
+
+    private func initialUploadPhotos(for garment: Garment) -> [GarmentPhotoDraft] {
+        guard selectedGarment?.id == garment.id else { return [] }
+        return pendingDetailUploadPhotos
     }
 
     private func loadCachedSnapshot() {
@@ -332,7 +588,32 @@ struct InventorySearchView: View {
                 self.selectedGarment = nil
             }
         } catch {
-            errorMessage = "Could not load search results. Check the connection and try again."
+            errorMessage = "暂时无法加载搜索结果，请检查连接后重试。"
+        }
+    }
+}
+
+private struct FilterChipData: Identifiable {
+    let id = UUID()
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+}
+
+private struct IClosetSurface<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.md) {
+            content
+        }
+        .padding(IClosetTheme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IClosetTheme.ColorToken.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                .stroke(IClosetTheme.ColorToken.divider)
         }
     }
 }

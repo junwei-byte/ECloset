@@ -71,8 +71,69 @@ ensure_xcode_project() {
   xcodegen generate --spec ios/project.yml
 }
 
+run_client_secret_scan() {
+  forbidden_pattern='MINIO_ACCESS'"_KEY"'|MINIO_SECRET'"_KEY"'|X-Amz'"-Signature"'|AWSAccess'"KeyId"'|access'"Key"'|secret'"Key"
+  scan_files=$(find ios contracts scripts backend/src backend/test \( \
+    -path '*/DerivedData/*' -o \
+    -path '*/.derivedData/*' \
+  \) -prune -o -type f \( \
+    -name '*.swift' -o \
+    -name '*.yaml' -o \
+    -name '*.yml' -o \
+    -name '*.sh' -o \
+    -name '*.spec.ts' -o \
+    -name '*.e2e-spec.ts' \
+  \) 2>/dev/null)
+
+  if [ -z "$scan_files" ]; then
+    return 0
+  fi
+
+  matches=$(printf '%s\n' "$scan_files" | xargs grep -l -E "$forbidden_pattern" 2>/dev/null || true)
+  if [ -n "$matches" ]; then
+    printf 'Forbidden client-facing secret markers found in these files:\n'
+    printf '%s\n' "$matches"
+    return 1
+  fi
+}
+
+run_remote_photo_source_checks() {
+  detail_source=ios/EClosetApp/Features/Garments/GarmentDetailView.swift
+  search_source=ios/EClosetApp/Features/Search/GarmentSearchResultRow.swift
+  review_source=ios/EClosetApp/Features/Review/ReviewMemberDetailView.swift
+
+  if grep -q 'apiClient\.garmentImageContent(id: image.id, accessToken: accessToken)' "$detail_source"; then
+    printf 'Garment detail reintroduced the legacy protected image content call.\n'
+    return 1
+  fi
+
+  if grep -q 'apiClient\.uploadGarmentImage(' "$detail_source"; then
+    printf 'Garment detail reintroduced the legacy multipart upload path.\n'
+    return 1
+  fi
+
+  if ! grep -q 'RemoteGarmentThumbnailView' "$search_source"; then
+    printf 'Search result rows must use RemoteGarmentThumbnailView.\n'
+    return 1
+  fi
+
+  if ! grep -q 'RemoteGarmentThumbnailView' "$review_source"; then
+    printf 'Review rows must use RemoteGarmentThumbnailView.\n'
+    return 1
+  fi
+
+  feature_matches=$(grep -R -l -E 'objectKey|thumbnailSmallKey|thumbnailMediumKey|X-Amz-Signature|AWSAccessKeyId|uploadUrl|readUrl|absoluteString' ios/EClosetApp/Features 2>/dev/null || true)
+  if [ -n "$feature_matches" ]; then
+    printf 'Remote photo storage internals found in UI feature files:\n'
+    printf '%s\n' "$feature_matches"
+    return 1
+  fi
+}
+
 run_step "OpenAPI contract" corepack pnpm openapi:check
 run_step "Prisma schema" corepack pnpm --filter @ecloset/backend prisma:validate
+run_step "Client-facing secret scan" run_client_secret_scan
+run_step "Remote photo source checks" run_remote_photo_source_checks
 run_step "Backend Jest suite" corepack pnpm test
 run_step "Xcode project availability" ensure_xcode_project
 run_step "iPhone XCTest" xcodebuild \

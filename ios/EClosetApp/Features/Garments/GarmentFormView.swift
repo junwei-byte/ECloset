@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct GarmentFormView: View {
     enum Mode {
@@ -17,11 +19,13 @@ struct GarmentFormView: View {
     let preselectedStorageNodeId: String?
     let apiClient: APIClient
     @ObservedObject var sessionStore: SessionStore
-    let onSaved: (Garment) -> Void
+    let onSaved: (Garment, [GarmentPhotoDraft]) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var familyMembers: [FamilyMember] = []
     @State private var storageNodes: [StorageNode] = []
+    @State private var draftPhotos: [GarmentPhotoDraft] = []
+    @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var name: String
     @State private var familyMemberId: String?
     @State private var categoryKey: String?
@@ -32,6 +36,9 @@ struct GarmentFormView: View {
     @State private var sizeNote: String
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var isShowingPhotoOptions = false
+    @State private var isShowingPhotoLibrary = false
+    @State private var isShowingCamera = false
     @State private var isShowingStateNote = false
     @State private var pendingTransitionState: GarmentLifecycleState?
     @State private var pendingSavedGarment: Garment?
@@ -44,11 +51,27 @@ struct GarmentFormView: View {
         sessionStore: SessionStore,
         onSaved: @escaping (Garment) -> Void
     ) {
+        self.init(
+            mode: mode,
+            preselectedStorageNodeId: preselectedStorageNodeId,
+            apiClient: apiClient,
+            sessionStore: sessionStore,
+            onSavedWithPhotos: { garment, _ in onSaved(garment) }
+        )
+    }
+
+    init(
+        mode: Mode,
+        preselectedStorageNodeId: String?,
+        apiClient: APIClient,
+        sessionStore: SessionStore,
+        onSavedWithPhotos: @escaping (Garment, [GarmentPhotoDraft]) -> Void
+    ) {
         self.mode = mode
         self.preselectedStorageNodeId = preselectedStorageNodeId
         self.apiClient = apiClient
         self.sessionStore = sessionStore
-        self.onSaved = onSaved
+        self.onSaved = onSavedWithPhotos
 
         switch mode {
         case .create:
@@ -125,6 +148,23 @@ struct GarmentFormView: View {
                     .lineLimit(2...4)
             }
 
+            if case .create = mode {
+                Section("Photos") {
+                    photoDraftStrip
+
+                    Button("Add Photo", systemImage: "camera") {
+                        isShowingPhotoOptions = true
+                    }
+                    .disabled(draftPhotos.count >= 5)
+
+                    if draftPhotos.count >= 5 {
+                        Text("Each garment can keep up to 5 active photos.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
             if let errorMessage {
                 Section {
                     Text(errorMessage)
@@ -146,6 +186,28 @@ struct GarmentFormView: View {
         }
         .task {
             await loadPickers()
+        }
+        .garmentPhotoPicker(isPresented: $isShowingPhotoLibrary, selectedItem: $selectedPhotoItem)
+        .onChange(of: selectedPhotoItem) { _, item in
+            guard let item else { return }
+            Task { await appendDraftPhoto(from: item) }
+        }
+        .sheet(isPresented: $isShowingCamera) {
+            CameraCaptureView { data in
+                isShowingCamera = false
+                appendDraftPhoto(data: data, fileName: "camera-photo.jpg", mimeType: "image/jpeg")
+            } onCancel: {
+                isShowingCamera = false
+            }
+        }
+        .confirmationDialog("Add Photo", isPresented: $isShowingPhotoOptions, titleVisibility: .visible) {
+            Button("Take Photo") {
+                isShowingCamera = true
+            }
+            Button("Choose from Library") {
+                isShowingPhotoLibrary = true
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $isShowingStateNote) {
             StateTransitionNoteSheet(
@@ -169,6 +231,34 @@ struct GarmentFormView: View {
         categoryKey != nil &&
         !seasonKeys.isEmpty &&
         storageNodeId != nil
+    }
+
+    private var photoDraftStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: IClosetTheme.Spacing.sm) {
+                if draftPhotos.isEmpty {
+                    RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                        .fill(IClosetTheme.ColorToken.surfaceMuted)
+                        .frame(width: 112, height: 126)
+                        .overlay {
+                            VStack(spacing: IClosetTheme.Spacing.xs) {
+                                Image(systemName: "photo")
+                                Text("No photos")
+                                    .font(IClosetTheme.Typography.caption)
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel("No draft garment photos")
+                }
+
+                ForEach(draftPhotos) { draft in
+                    GarmentPhotoDraftTile(draft: draft) {
+                        draftPhotos.removeAll { $0.id == draft.id }
+                    }
+                }
+            }
+            .padding(.vertical, IClosetTheme.Spacing.xxs)
+        }
     }
 
     private func seasonBinding(_ id: String) -> Binding<Bool> {
@@ -232,7 +322,13 @@ struct GarmentFormView: View {
                     return
                 }
             }
-            onSaved(garment)
+            let photosToUpload: [GarmentPhotoDraft]
+            if case .create = mode {
+                photosToUpload = draftPhotos
+            } else {
+                photosToUpload = []
+            }
+            onSaved(garment, photosToUpload)
             dismiss()
         } catch {
             errorMessage = "Could not save. Check the connection and try again."
@@ -267,11 +363,59 @@ struct GarmentFormView: View {
                 note: note,
                 accessToken: accessToken
             )
-            onSaved(response.garment)
+            onSaved(response.garment, [])
             dismiss()
         } catch {
             currentState = pendingSavedGarment.currentState
             errorMessage = "Could not update state. Check the connection and try again."
         }
+    }
+
+    private func appendDraftPhoto(from item: PhotosPickerItem) async {
+        do {
+            if let data = try await item.loadTransferable(type: Data.self) {
+                appendDraftPhoto(data: data, fileName: "library-photo.jpg", mimeType: "image/jpeg")
+            }
+        } catch {
+            errorMessage = "Could not add the photo. Try again."
+        }
+        selectedPhotoItem = nil
+    }
+
+    private func appendDraftPhoto(data: Data, fileName: String, mimeType: String) {
+        guard draftPhotos.count < 5 else { return }
+        draftPhotos.append(GarmentPhotoDraft(data: data, fileName: fileName, mimeType: mimeType))
+    }
+}
+
+private struct GarmentPhotoDraftTile: View {
+    let draft: GarmentPhotoDraft
+    let onRemove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: IClosetTheme.Spacing.xs) {
+            Group {
+                if let uiImage = UIImage(data: draft.data) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous)
+                        .fill(IClosetTheme.ColorToken.warning.opacity(0.14))
+                        .overlay {
+                            Image(systemName: "exclamationmark.triangle")
+                                .foregroundStyle(IClosetTheme.ColorToken.warning)
+                        }
+                }
+            }
+            .frame(width: 112, height: 126)
+            .clipShape(RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
+
+            Button("Remove", role: .destructive, action: onRemove)
+                .font(IClosetTheme.Typography.caption)
+                .frame(minHeight: 44, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Draft garment photo")
     }
 }

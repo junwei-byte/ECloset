@@ -8,46 +8,46 @@ struct GarmentSearchFilterView: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker("Owner", selection: $query.ownerId) {
-                    Text("Any owner").tag(String?.none)
+            Section("基础") {
+                Picker("归属人", selection: $query.ownerId) {
+                    Text("全部成员").tag(String?.none)
                     ForEach(familyMembers) { member in
                         Text(member.displayName).tag(Optional(member.id))
                     }
                 }
 
-                Picker("Category", selection: $query.categoryKey) {
-                    Text("Any category").tag(String?.none)
+                Picker("分类", selection: $query.categoryKey) {
+                    Text("全部分类").tag(String?.none)
                     ForEach(DefaultDictionaries.categories) { category in
                         Text(category.label).tag(Optional(category.id))
                     }
                 }
 
-                Picker("Storage location", selection: $query.storageNodeId) {
-                    Text("Any location").tag(String?.none)
+                Picker("收纳位置", selection: $query.storageNodeId) {
+                    Text("全部位置").tag(String?.none)
                     ForEach(storageNodes) { node in
                         Text(node.fullPath).tag(Optional(node.id))
                     }
                 }
             }
 
-            Section("Seasons") {
+            Section("季节") {
                 ForEach(DefaultDictionaries.seasons) { season in
                     Toggle(season.label, isOn: seasonBinding(season.id))
                 }
             }
 
-            Section {
-                Picker("State", selection: $query.state) {
-                    Text("Any state").tag(GarmentLifecycleState?.none)
+            Section("状态") {
+                Picker("衣物状态", selection: $query.state) {
+                    Text("全部状态").tag(GarmentLifecycleState?.none)
                     ForEach(DefaultDictionaries.garmentStates) { entry in
                         let state = GarmentLifecycleState.fromDictionaryId(entry.id)
                         Text(entry.label).tag(Optional(state))
                     }
                 }
 
-                Picker("Fit", selection: $query.fitStatus) {
-                    Text("Any fit").tag(GarmentFitStatus?.none)
+                Picker("适穿", selection: $query.fitStatus) {
+                    Text("全部适穿").tag(GarmentFitStatus?.none)
                     ForEach(DefaultDictionaries.fitStatuses) { entry in
                         let status = GarmentFitStatus.fromDictionaryId(entry.id)
                         Text(entry.label).tag(Optional(status))
@@ -56,12 +56,13 @@ struct GarmentSearchFilterView: View {
             }
 
             Section {
-                Button("Clear Filters", systemImage: "xmark.circle") {
+                Button("清除筛选", systemImage: "xmark.circle") {
                     onClear()
                 }
                 .disabled(!query.hasActiveFilters)
             }
         }
+        .scrollContentBackground(.hidden)
     }
 
     private func seasonBinding(_ id: String) -> Binding<Bool> {

@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import UIKit
 @testable import EClosetApp
 
 @MainActor
@@ -126,23 +127,177 @@ final class ReleaseGoldenPathTests: XCTestCase {
         }
     }
 
-    func testGarmentPhotoStripUsesProtectedImageLoaderWithoutExposingStorageKeys() throws {
+    func testRemotePhotoTemporaryPUTUsesContentTypeAndNoBearerAuthorization() async throws {
+        var observedRequest: URLRequest?
+        let client = makeAPIClient { request in
+            observedRequest = request
+            return self.httpResponse(for: request, statusCode: 200, body: Data())
+        }
+        let uploadURL = URL(string: "http://localhost:3000/temporary-upload")!
+        let payload = Data([0x01, 0x02, 0x03])
+
+        try await client.uploadImageData(to: uploadURL, contentType: "image/jpeg", data: payload)
+
+        XCTAssertEqual(observedRequest?.httpMethod, "PUT")
+        XCTAssertEqual(observedRequest?.url?.path, "/temporary-upload")
+        XCTAssertEqual(observedRequest?.value(forHTTPHeaderField: "Content-Type"), "image/jpeg")
+        XCTAssertNil(observedRequest?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(requestBodyData(observedRequest), payload)
+    }
+
+    func testRemoteImageServiceRefreshesReadAccessOnceAfterDownloadFailure() async throws {
+        var readAccessCount = 0
+        var requestedPaths: [String] = []
+        let client = makeAPIClient { request in
+            let path = request.url?.path ?? ""
+            requestedPaths.append(path)
+
+            if path == "/v1/images/image-rain-coat/read-access" {
+                readAccessCount += 1
+                let body = Data("""
+                {
+                  "imageId": "image-rain-coat",
+                  "url": "http://localhost:3000/temporary-read-\(readAccessCount)",
+                  "expiresAt": "2099-06-03T15:00:00Z",
+                  "contentType": "image/jpeg"
+                }
+                """.utf8)
+                return self.httpResponse(for: request, statusCode: 201, body: body)
+            }
+
+            if path == "/temporary-read-1" {
+                return self.httpResponse(for: request, statusCode: 403, body: Data())
+            }
+
+            if path == "/temporary-read-2" {
+                return self.httpResponse(for: request, statusCode: 200, body: Data([0x89, 0x50]))
+            }
+
+            return self.httpResponse(for: request, statusCode: 404, body: Data())
+        }
+        let service = RemoteImageService(refreshLeadTime: 0)
+
+        let data = try await service.imageData(for: releaseGarmentFixture.images![0], accessToken: "access-token", apiClient: client)
+
+        XCTAssertEqual(data, Data([0x89, 0x50]))
+        XCTAssertEqual(readAccessCount, 2)
+        XCTAssertEqual(requestedPaths, [
+            "/v1/images/image-rain-coat/read-access",
+            "/temporary-read-1",
+            "/v1/images/image-rain-coat/read-access",
+            "/temporary-read-2"
+        ])
+    }
+
+    func testRemotePhotoUploadServiceCallsIntentPUTAndConfirmInOrder() async throws {
+        var requestedPaths: [String] = []
+        let client = makeAPIClient { request in
+            let path = request.url?.path ?? ""
+            requestedPaths.append(path)
+
+            if path == "/v1/garments/garment-rain-coat/images/upload-intents" {
+                let body = Data("""
+                {
+                  "imageId": "image-rain-coat",
+                  "uploadUrl": "http://localhost:3000/temporary-upload",
+                  "uploadExpiresAt": "2099-06-03T15:00:00Z",
+                  "method": "PUT",
+                  "contentType": "image/jpeg",
+                  "sizeBytes": 1234
+                }
+                """.utf8)
+                return self.httpResponse(for: request, statusCode: 201, body: body)
+            }
+
+            if path == "/temporary-upload" {
+                XCTAssertEqual(request.httpMethod, "PUT")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "image/jpeg")
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                return self.httpResponse(for: request, statusCode: 200, body: Data())
+            }
+
+            if path == "/v1/images/image-rain-coat/confirm-upload" {
+                return self.httpResponse(for: request, statusCode: 201, body: self.releaseGarmentImageJSON)
+            }
+
+            return self.httpResponse(for: request, statusCode: 404, body: Data())
+        }
+        let service = GarmentImageUploadService()
+
+        let image = try await service.upload(
+            sourceData: makeJPEGData(),
+            garmentId: "garment-rain-coat",
+            accessToken: "access-token",
+            apiClient: client
+        )
+
+        XCTAssertEqual(image.id, "image-rain-coat")
+        XCTAssertEqual(requestedPaths, [
+            "/v1/garments/garment-rain-coat/images/upload-intents",
+            "/temporary-upload",
+            "/v1/images/image-rain-coat/confirm-upload"
+        ])
+    }
+
+    func testGarmentPhotoStripUsesRemoteReadAccessLoaderWithoutExposingStorageKeys() throws {
         let apiSource = try sourceFileContents("ios/EClosetApp/Data/APIClient.swift")
         let stripSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentPhotoStripView.swift")
         let detailSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentDetailView.swift")
 
-        XCTAssertTrue(apiSource.contains("func garmentImageContent(id: String, accessToken: String) async throws -> Data"))
-        XCTAssertTrue(apiSource.contains("/v1/images/\\(id)/content"))
+        XCTAssertTrue(apiSource.contains("func createImageReadAccess(id: String, accessToken: String) async throws -> ImageReadAccessResponse"))
+        XCTAssertTrue(apiSource.contains("func downloadImageData(from readURL: URL) async throws -> Data"))
         XCTAssertTrue(apiSource.contains("Authorization"))
         XCTAssertTrue(stripSource.contains("Image(uiImage: uiImage)"))
-        XCTAssertTrue(stripSource.contains("Could not load photo."))
-        XCTAssertTrue(stripSource.contains("frame(width: 96, height: 96)"))
+        XCTAssertTrue(stripSource.contains("照片加载失败"))
+        XCTAssertTrue(stripSource.contains("frame(width: 160, height: 180)"))
         XCTAssertTrue(stripSource.contains("imageLoader(image)"))
+        XCTAssertTrue(stripSource.contains("设为主图"))
         XCTAssertFalse(stripSource.contains("Image(systemName: image.isPrimary ? \"star.fill\" : \"photo\")"))
         XCTAssertFalse(stripSource.contains("objectKey"))
         XCTAssertFalse(stripSource.contains("thumbnailSmallKey"))
         XCTAssertTrue(detailSource.contains("imageLoader: loadImageContent"))
-        XCTAssertTrue(detailSource.contains("apiClient.garmentImageContent(id: image.id, accessToken: accessToken)"))
+        XCTAssertTrue(detailSource.contains("remoteImageService.imageData(for: image, accessToken: accessToken, apiClient: apiClient)"))
+        XCTAssertTrue(detailSource.contains("imageUploadService.upload("))
+        XCTAssertTrue(detailSource.contains("apiClient.setPrimaryGarmentImage"))
+        XCTAssertTrue(detailSource.contains("照片暂时无法上传，请稍后重试。"))
+        XCTAssertTrue(detailSource.contains("照片暂时无法移除，请稍后重试。"))
+        XCTAssertFalse(detailSource.contains("apiClient.garmentImageContent(id: image.id, accessToken: accessToken)"))
+        XCTAssertFalse(detailSource.contains("apiClient.uploadGarmentImage("))
+    }
+
+    func testCreateDraftPhotosAndListThumbnailsUseDetailUploadAndReadAccess() throws {
+        let formSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentFormView.swift")
+        let searchSource = try sourceFileContents("ios/EClosetApp/Features/Search/InventorySearchView.swift")
+        let recentSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentsRecentListView.swift")
+        let storageSource = try sourceFileContents("ios/EClosetApp/Features/Storage/StorageRootView.swift")
+        let reviewSource = try sourceFileContents("ios/EClosetApp/Features/Review/ReviewMemberDetailView.swift")
+        let thumbnailSource = try sourceFileContents("ios/EClosetApp/Features/Shared/RemoteGarmentThumbnailView.swift")
+        let searchRowSource = try sourceFileContents("ios/EClosetApp/Features/Search/GarmentSearchResultRow.swift")
+
+        XCTAssertTrue(formSource.contains("GarmentPhotoDraft"))
+        XCTAssertTrue(formSource.contains("draftPhotos"))
+        XCTAssertTrue(formSource.contains("onSavedWithPhotos"))
+        XCTAssertTrue(formSource.contains("appendDraftPhoto"))
+        XCTAssertFalse(formSource.contains("createImageUploadIntent"))
+        XCTAssertFalse(formSource.contains("confirmImageUpload"))
+
+        for source in [searchSource, recentSource, storageSource, reviewSource] {
+            XCTAssertTrue(source.contains("pendingDetailUploadPhotos"))
+            XCTAssertTrue(source.contains("onSavedWithPhotos"))
+            XCTAssertTrue(source.contains("initialUploadPhotos"))
+        }
+
+        XCTAssertTrue(thumbnailSource.contains("RemoteGarmentThumbnailView"))
+        XCTAssertTrue(thumbnailSource.contains("remoteImageService.imageData"))
+        XCTAssertTrue(thumbnailSource.contains("lifecycleState == .active"))
+        XCTAssertTrue(searchRowSource.contains("RemoteGarmentThumbnailView"))
+        XCTAssertTrue(reviewSource.contains("RemoteGarmentThumbnailView"))
+
+        for source in [formSource, searchSource, recentSource, storageSource, reviewSource, thumbnailSource, searchRowSource] {
+            XCTAssertFalse(source.contains("objectKey"))
+            XCTAssertFalse(source.contains("thumbnailSmallKey"))
+            XCTAssertFalse(source.contains("thumbnailMediumKey"))
+        }
     }
 
     func testReleaseGoldenPathSurfacesConstructForIPhoneAndIPadBusinessPath() {
@@ -211,6 +366,30 @@ final class ReleaseGoldenPathTests: XCTestCase {
         return try String(contentsOf: fileURL)
     }
 
+    private func requestBodyData(_ request: URLRequest?) -> Data? {
+        if let data = request?.httpBody {
+            return data
+        }
+        guard let stream = request?.httpBodyStream else {
+            return nil
+        }
+
+        stream.open()
+        defer { stream.close() }
+
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while stream.hasBytesAvailable {
+            let read = stream.read(&buffer, maxLength: buffer.count)
+            if read > 0 {
+                data.append(buffer, count: read)
+            } else {
+                break
+            }
+        }
+        return data
+    }
+
     private var releaseBootstrapImagePayload: [String: Any]? {
         let object = try? JSONSerialization.jsonObject(with: releaseBootstrapJSON) as? [String: Any]
         let garments = object?["recentGarments"] as? [[String: Any]]
@@ -241,6 +420,7 @@ final class ReleaseGoldenPathTests: XCTestCase {
                     thumbnailSmallKey: "fixtures/release/rain-coat-small.jpg",
                     thumbnailMediumKey: "fixtures/release/rain-coat-medium.jpg",
                     contentType: "image/jpeg",
+                    sizeBytes: 1234,
                     width: 800,
                     height: 1000,
                     sortOrder: 0,
@@ -268,6 +448,38 @@ final class ReleaseGoldenPathTests: XCTestCase {
                 ReviewPendingReasonSummary(key: .toWash, label: "待洗", severity: 3, count: 1)
             ]
         )
+    }
+
+    private var releaseGarmentImageJSON: Data {
+        Data("""
+        {
+          "id": "image-rain-coat",
+          "householdId": "household-release",
+          "garmentId": "garment-rain-coat",
+          "objectKey": "fixtures/release/rain-coat-original.jpg",
+          "thumbnailSmallKey": "fixtures/release/rain-coat-small.jpg",
+          "thumbnailMediumKey": "fixtures/release/rain-coat-medium.jpg",
+          "contentType": "image/jpeg",
+          "sizeBytes": 1234,
+          "width": 800,
+          "height": 1000,
+          "sortOrder": 0,
+          "isPrimary": true,
+          "lifecycleState": "Active",
+          "createdAt": "2026-05-21T00:00:00Z",
+          "updatedAt": "2026-05-21T00:00:00Z",
+          "version": 1
+        }
+        """.utf8)
+    }
+
+    private func makeJPEGData() -> Data {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8))
+        let image = renderer.image { context in
+            UIColor.systemGreen.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        return image.jpegData(compressionQuality: 0.9)!
     }
 }
 
@@ -408,6 +620,7 @@ private let releaseBootstrapJSON = """
           "thumbnailSmallKey": "fixtures/release/rain-coat-small.jpg",
           "thumbnailMediumKey": "fixtures/release/rain-coat-medium.jpg",
           "contentType": "image/jpeg",
+          "sizeBytes": 1234,
           "width": 800,
           "height": 1000,
           "sortOrder": 0,
@@ -461,6 +674,7 @@ private let releaseSearchJSON = """
           "thumbnailSmallKey": "fixtures/release/rain-coat-small.jpg",
           "thumbnailMediumKey": "fixtures/release/rain-coat-medium.jpg",
           "contentType": "image/jpeg",
+          "sizeBytes": 1234,
           "width": 800,
           "height": 1000,
           "sortOrder": 0,

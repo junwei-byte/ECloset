@@ -8,29 +8,29 @@ struct DictionaryFallbackEntry: Equatable, Identifiable {
 
 enum DefaultDictionaries {
     static let categories: [DictionaryFallbackEntry] = [
-        .init(id: "tops", label: "Tops", sortOrder: 10),
-        .init(id: "bottoms", label: "Bottoms", sortOrder: 20),
-        .init(id: "outerwear", label: "Outerwear", sortOrder: 30)
+        .init(id: "tops", label: "上衣", sortOrder: 10),
+        .init(id: "bottoms", label: "下装", sortOrder: 20),
+        .init(id: "outerwear", label: "外套", sortOrder: 30)
     ]
 
     static let seasons: [DictionaryFallbackEntry] = [
-        .init(id: "spring", label: "Spring", sortOrder: 10),
-        .init(id: "summer", label: "Summer", sortOrder: 20),
-        .init(id: "autumn", label: "Autumn", sortOrder: 30),
-        .init(id: "winter", label: "Winter", sortOrder: 40)
+        .init(id: "spring", label: "春季", sortOrder: 10),
+        .init(id: "summer", label: "夏季", sortOrder: 20),
+        .init(id: "autumn", label: "秋季", sortOrder: 30),
+        .init(id: "winter", label: "冬季", sortOrder: 40)
     ]
 
     static let fitStatuses: [DictionaryFallbackEntry] = [
-        .init(id: "too_large", label: "Too large", sortOrder: 10),
-        .init(id: "fits", label: "Fits", sortOrder: 20),
-        .init(id: "too_small", label: "Too small", sortOrder: 30),
-        .init(id: "unknown", label: "Unknown", sortOrder: 40)
+        .init(id: "too_large", label: "偏大", sortOrder: 10),
+        .init(id: "fits", label: "合身", sortOrder: 20),
+        .init(id: "too_small", label: "偏小", sortOrder: 30),
+        .init(id: "unknown", label: "未知", sortOrder: 40)
     ]
 
     static let garmentStates: [DictionaryFallbackEntry] = [
-        .init(id: "in_closet", label: "In closet", sortOrder: 10),
-        .init(id: "to_wash", label: "To wash", sortOrder: 20),
-        .init(id: "lent_out", label: "Lent out", sortOrder: 30),
-        .init(id: "declutter_candidate", label: "Declutter candidate", sortOrder: 40)
+        .init(id: "in_closet", label: "在衣橱", sortOrder: 10),
+        .init(id: "to_wash", label: "待清洗", sortOrder: 20),
+        .init(id: "lent_out", label: "借出中", sortOrder: 30),
+        .init(id: "declutter_candidate", label: "待断舍离", sortOrder: 40)
     ]
 }

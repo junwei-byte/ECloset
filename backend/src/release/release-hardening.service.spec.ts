@@ -121,6 +121,18 @@ describe('release golden path backend hardening', () => {
         archived: () => images.readGarmentImage(fixture.householdA.adminUserId, fixture.householdA.deletedImageId),
       },
       {
+        resource: 'image read access',
+        foreign: () => images.createReadAccess(fixture.householdA.adminUserId, fixture.householdB.activeImageId),
+        missing: () => images.createReadAccess(fixture.householdA.adminUserId, 'missing-image'),
+        archived: () => images.createReadAccess(fixture.householdA.adminUserId, fixture.householdA.deletedImageId),
+      },
+      {
+        resource: 'image confirm upload',
+        foreign: () => images.confirmUpload(fixture.householdA.adminUserId, fixture.householdB.activeImageId),
+        missing: () => images.confirmUpload(fixture.householdA.adminUserId, 'missing-image'),
+        archived: () => images.confirmUpload(fixture.householdA.adminUserId, fixture.householdA.deletedImageId),
+      },
+      {
         resource: 'family member update',
         foreign: () =>
           familyMembers.update(fixture.householdA.adminUserId, fixture.householdB.childMemberId, memberDto('Nope')),
@@ -168,6 +180,12 @@ describe('release golden path backend hardening', () => {
     await expect(images.uploadGarmentImage(fixture.householdA.adminUserId, fixture.householdB.garmentId, testFile())).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+    await expect(
+      images.createUploadIntent(fixture.householdA.adminUserId, fixture.householdB.garmentId, {
+        contentType: 'image/jpeg',
+        sizeBytes: 128,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
 
     const searchResult = await search.searchGarments(fixture.householdA.adminUserId, {});
     expect(searchResult.garments.map((garment) => garment.householdId)).toEqual([fixture.householdA.id]);
@@ -290,8 +308,12 @@ describe('release golden path backend hardening', () => {
 
     expect(controllerSource).toContain('@UseGuards(JwtAuthGuard)');
     expect(controllerSource).toContain("@Get('images/:imageId/content')");
+    expect(controllerSource).toContain("@Post('images/:imageId/read-access')");
+    expect(controllerSource).toContain("@Post('images/:imageId/confirm-upload')");
     expect(controllerSource).toContain('@CurrentUser() user: AuthenticatedUser');
     expect(controllerSource).toContain('this.imagesService.readGarmentImage(user.id, imageId)');
+    expect(controllerSource).toContain('this.imagesService.createReadAccess(user.id, imageId)');
+    expect(controllerSource).toContain('this.imagesService.confirmUpload(user.id, imageId)');
     expect(controllerSource).not.toContain('ServeStaticModule');
   });
 });
@@ -303,12 +325,26 @@ function createImageStorage() {
       thumbnailSmallKey: `release-upload/${garmentId}/small.jpg`,
       thumbnailMediumKey: `release-upload/${garmentId}/medium.jpg`,
       contentType: 'image/jpeg',
+      sizeBytes: 13,
       width: 640,
       height: 800,
     })),
     readGarmentImage: jest.fn(async (_objectKey: string, contentType: string) => ({
       buffer: Buffer.from('release-image'),
       contentType,
+    })),
+    createUploadUrl: jest.fn(async () => ({
+      url: 'https://redacted-release-upload-url.test',
+      expiresAt: new Date('2026-05-21T10:10:00.000Z'),
+    })),
+    statObject: jest.fn(async () => ({
+      contentType: 'image/jpeg',
+      sizeBytes: 128,
+    })),
+    deleteObject: jest.fn(async () => undefined),
+    createReadUrl: jest.fn(async () => ({
+      url: 'https://redacted-release-read-url.test',
+      expiresAt: new Date('2026-05-21T10:15:00.000Z'),
     })),
   };
 }
@@ -318,6 +354,7 @@ function testFile() {
     buffer: Buffer.from('release-image'),
     mimetype: 'image/jpeg',
     originalname: 'release.jpg',
+    size: 13,
   };
 }
 
@@ -506,6 +543,7 @@ function createReleasePrismaMock() {
   function imageRecord(data: any) {
     return dated({
       sortOrder: 0,
+      sizeBytes: 0,
       isPrimary: false,
       lifecycleState: 'Active',
       ...data,

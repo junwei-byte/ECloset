@@ -10,10 +10,10 @@ enum GarmentFitStatus: String, Codable, CaseIterable, Equatable, Identifiable {
 
     var label: String {
         switch self {
-        case .tooLarge: "Too large"
-        case .fits: "Fits"
-        case .tooSmall: "Too small"
-        case .unknown: "Unknown"
+        case .tooLarge: "偏大"
+        case .fits: "合身"
+        case .tooSmall: "偏小"
+        case .unknown: "未知"
         }
     }
 
@@ -37,10 +37,10 @@ enum GarmentLifecycleState: String, Codable, CaseIterable, Equatable, Identifiab
 
     var label: String {
         switch self {
-        case .inCloset: "In closet"
-        case .toWash: "To wash"
-        case .lentOut: "Lent out"
-        case .declutterCandidate: "Declutter candidate"
+        case .inCloset: "在衣橱"
+        case .toWash: "待清洗"
+        case .lentOut: "借出中"
+        case .declutterCandidate: "待断舍离"
         }
     }
 

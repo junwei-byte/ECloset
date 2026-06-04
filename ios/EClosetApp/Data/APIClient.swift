@@ -274,6 +274,31 @@ struct APIClient {
         return data
     }
 
+    func uploadImageData(to uploadURL: URL, contentType: String, data: Data) async throws {
+        var request = URLRequest(url: uploadURL)
+        request.httpMethod = "PUT"
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        request.httpBody = data
+
+        let (_, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+    }
+
+    func downloadImageData(from readURL: URL) async throws -> Data {
+        var request = URLRequest(url: readURL)
+        request.httpMethod = "GET"
+
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw APIClientError.unhealthyResponse
+        }
+        return data
+    }
+
     func uploadGarmentImage(
         garmentId: String,
         data: Data,
@@ -303,6 +328,27 @@ struct APIClient {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(GarmentImage.self, from: responseData)
+    }
+
+    func createImageUploadIntent(
+        garmentId: String,
+        contentType: String,
+        sizeBytes: Int,
+        accessToken: String
+    ) async throws -> ImageUploadIntentResponse {
+        try await post(
+            "/v1/garments/\(garmentId)/images/upload-intents",
+            body: CreateImageUploadIntentRequest(contentType: contentType, sizeBytes: sizeBytes),
+            accessToken: accessToken
+        )
+    }
+
+    func confirmImageUpload(id: String, accessToken: String) async throws -> GarmentImage {
+        try await post("/v1/images/\(id)/confirm-upload", body: EmptyRequest(), accessToken: accessToken)
+    }
+
+    func createImageReadAccess(id: String, accessToken: String) async throws -> ImageReadAccessResponse {
+        try await post("/v1/images/\(id)/read-access", body: EmptyRequest(), accessToken: accessToken)
     }
 
     func archiveGarmentImage(id: String, accessToken: String) async throws -> GarmentImage {

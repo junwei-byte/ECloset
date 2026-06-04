@@ -1,4 +1,5 @@
 enum ImageLifecycleState {
+  PendingUpload
   Active
   PendingDeletion
   Deleted
@@ -12,6 +13,7 @@ model GarmentImage {
   thumbnailSmallKey  String
   thumbnailMediumKey String
   contentType        String
+  sizeBytes          Int                 @default(0)
   width              Int
   height             Int
   sortOrder          Int                 @default(0)

@@ -545,6 +545,79 @@ paths:
                 $ref: "#/components/schemas/GarmentImage"
         default:
           $ref: "#/components/responses/Error"
+  /v1/garments/{garmentId}/images/upload-intents:
+    post:
+      tags: [images]
+      operationId: createImageUploadIntent
+      summary: Create a temporary MinIO upload URL for a garment image.
+      description: Creates pending image metadata and returns a short-lived PUT URL. Clients must not persist or log the returned URL.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/GarmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateImageUploadIntentRequest"
+      responses:
+        "201":
+          description: Pending image metadata identifier plus short-lived upload access.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageUploadIntentResponse"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/images/{imageId}/confirm-upload:
+    post:
+      tags: [images]
+      operationId: confirmImageUpload
+      summary: Confirm a pending image upload after the object exists in MinIO.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmImageUploadRequest"
+      responses:
+        "201":
+          description: Activated garment image metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarmentImage"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/images/cleanup-pending-uploads:
+    post:
+      tags: [images]
+      operationId: cleanupPendingImageUploads
+      summary: Internal cleanup for abandoned pending image uploads.
+      description: Cleans database-selected PendingUpload records older than 24 hours. The response contains counts only and never returns object keys, buckets, endpoints, or URLs.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: x-internal-api-token
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Internal trigger token supplied by backend operations tooling.
+      responses:
+        "201":
+          description: Desensitized cleanup counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupPendingUploadsResponse"
+        default:
+          $ref: "#/components/responses/Error"
   /v1/images/{imageId}/content:
     get:
       tags: [images]
@@ -570,6 +643,25 @@ paths:
               schema:
                 type: string
                 format: binary
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/images/{imageId}/read-access:
+    post:
+      tags: [images]
+      operationId: createImageReadAccess
+      summary: Create a temporary MinIO read URL for an active garment image.
+      description: Returns a short-lived URL only after household authorization. Clients must not persist or log the returned URL.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ImageId"
+      responses:
+        "201":
+          description: Short-lived read access for an active image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageReadAccessResponse"
         default:
           $ref: "#/components/responses/Error"
   /v1/images/{imageId}/archive:
@@ -960,6 +1052,7 @@ components:
       properties:
         code:
           type: string
+          description: Stable machine-readable error code. Photo/storage flows may return storage_unavailable, upload_expired, unsupported_content_type, photo_not_found, storage_delete_failed, cleanup_not_allowed, validation_failed, authentication_required, or authorization_failed.
           minLength: 4
           maxLength: 16
     HouseholdRole:
@@ -1436,7 +1529,7 @@ components:
           maxLength: 500
     GarmentImage:
       type: object
-      required: [id, householdId, garmentId, objectKey, thumbnailSmallKey, thumbnailMediumKey, contentType, width, height, sortOrder, isPrimary, lifecycleState, createdAt, updatedAt, version]
+      required: [id, householdId, garmentId, objectKey, thumbnailSmallKey, thumbnailMediumKey, contentType, sizeBytes, width, height, sortOrder, isPrimary, lifecycleState, createdAt, updatedAt, version]
       properties:
         id:
           $ref: "#/components/schemas/UuidV7"
@@ -1452,6 +1545,9 @@ components:
           type: string
         contentType:
           type: string
+        sizeBytes:
+          type: integer
+          minimum: 0
         width:
           type: integer
         height:
@@ -1462,7 +1558,7 @@ components:
           type: boolean
         lifecycleState:
           type: string
-          enum: [Active, PendingDeletion, Deleted]
+          enum: [PendingUpload, Active, PendingDeletion, Deleted]
         createdAt:
           $ref: "#/components/schemas/IsoDateTime"
         updatedAt:
@@ -1479,6 +1575,77 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GarmentImage"
+    CreateImageUploadIntentRequest:
+      type: object
+      required: [contentType, sizeBytes]
+      additionalProperties: false
+      properties:
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/heic, image/heif]
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 10485760
+    ImageUploadIntentResponse:
+      type: object
+      required: [imageId, uploadUrl, uploadExpiresAt, method, contentType, sizeBytes]
+      additionalProperties: false
+      properties:
+        imageId:
+          $ref: "#/components/schemas/UuidV7"
+        uploadUrl:
+          type: string
+          format: uri
+          description: Short-lived PUT URL; do not persist or log.
+        uploadExpiresAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        method:
+          type: string
+          enum: [PUT]
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/heic, image/heif]
+        sizeBytes:
+          type: integer
+    ConfirmImageUploadRequest:
+      type: object
+      additionalProperties: false
+    ImageReadAccessResponse:
+      type: object
+      required: [imageId, url, expiresAt, contentType]
+      additionalProperties: false
+      properties:
+        imageId:
+          $ref: "#/components/schemas/UuidV7"
+        url:
+          type: string
+          format: uri
+          description: Short-lived GET URL; do not persist or log.
+        expiresAt:
+          $ref: "#/components/schemas/IsoDateTime"
+        contentType:
+          type: string
+    CleanupPendingUploadsResponse:
+      type: object
+      required: [scanned, deletedMetadata, deletedObjects, failedObjects, cutoffHours]
+      additionalProperties: false
+      properties:
+        scanned:
+          type: integer
+          minimum: 0
+        deletedMetadata:
+          type: integer
+          minimum: 0
+        deletedObjects:
+          type: integer
+          minimum: 0
+        failedObjects:
+          type: integer
+          minimum: 0
+        cutoffHours:
+          type: integer
+          enum: [24]
     GarmentStateHistory:
       type: object
       required: [id, householdId, garmentId, newState, actorDisplayName, changedAt]

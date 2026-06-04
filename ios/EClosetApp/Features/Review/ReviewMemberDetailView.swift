@@ -4,6 +4,7 @@ struct ReviewMemberDetailView: View {
     let member: ReviewMemberSummary
     let apiClient: APIClient
     @ObservedObject var sessionStore: SessionStore
+    private let remoteImageService = RemoteImageService()
     var refreshToken: UUID?
     var onSelectGarment: ((ReviewGarment) -> Void)?
     var onChanged: () -> Void
@@ -15,6 +16,8 @@ struct ReviewMemberDetailView: View {
     @State private var errorMessage: String?
     @State private var isShowingMoreFilters = false
     @State private var isShowingAddGarment = false
+    @State private var createdGarmentDetail: Garment?
+    @State private var pendingDetailUploadPhotos: [GarmentPhotoDraft] = []
 
     var body: some View {
         List {
@@ -49,15 +52,31 @@ struct ReviewMemberDetailView: View {
                     ForEach(garments) { garment in
                         if onSelectGarment == nil {
                             NavigationLink {
-                                GarmentDetailView(garment: garment.garment, apiClient: apiClient, sessionStore: sessionStore) {
+                                GarmentDetailView(
+                                    garment: garment.garment,
+                                    apiClient: apiClient,
+                                    sessionStore: sessionStore,
+                                    initialUploadPhotos: initialUploadPhotos(for: garment.garment)
+                                ) {
+                                    pendingDetailUploadPhotos = []
                                     Task { await load() }
                                     onChanged()
                                 }
                             } label: {
-                                ReviewGarmentRowContent(garment: garment)
+                                ReviewGarmentRowContent(
+                                    garment: garment,
+                                    apiClient: apiClient,
+                                    accessToken: sessionStore.bearerToken(),
+                                    remoteImageService: remoteImageService
+                                )
                             }
                         } else {
-                            ReviewGarmentRow(garment: garment) {
+                            ReviewGarmentRow(
+                                garment: garment,
+                                apiClient: apiClient,
+                                accessToken: sessionStore.bearerToken(),
+                                remoteImageService: remoteImageService
+                            ) {
                                 open(garment)
                             }
                         }
@@ -87,8 +106,25 @@ struct ReviewMemberDetailView: View {
                     mode: .create,
                     preselectedStorageNodeId: nil,
                     apiClient: apiClient,
-                    sessionStore: sessionStore
-                ) { _ in
+                    sessionStore: sessionStore,
+                    onSavedWithPhotos: { garment, photos in
+                        pendingDetailUploadPhotos = photos
+                    createdGarmentDetail = garment
+                    Task { await load() }
+                    onChanged()
+                    }
+                )
+            }
+        }
+        .sheet(item: $createdGarmentDetail) { garment in
+            NavigationStack {
+                GarmentDetailView(
+                    garment: garment,
+                    apiClient: apiClient,
+                    sessionStore: sessionStore,
+                    initialUploadPhotos: initialUploadPhotos(for: garment)
+                ) {
+                    pendingDetailUploadPhotos = []
                     Task { await load() }
                     onChanged()
                 }
@@ -258,6 +294,11 @@ struct ReviewMemberDetailView: View {
         onSelectGarment?(garment)
     }
 
+    private func initialUploadPhotos(for garment: Garment) -> [GarmentPhotoDraft] {
+        guard createdGarmentDetail?.id == garment.id else { return [] }
+        return pendingDetailUploadPhotos
+    }
+
     private func load() async {
         guard let accessToken = sessionStore.bearerToken() else { return }
         isLoading = true
@@ -278,11 +319,19 @@ struct ReviewMemberDetailView: View {
 
 private struct ReviewGarmentRow: View {
     let garment: ReviewGarment
+    let apiClient: APIClient
+    let accessToken: String?
+    let remoteImageService: RemoteImageService
     let onOpen: () -> Void
 
     var body: some View {
         Button(action: onOpen) {
-            ReviewGarmentRowContent(garment: garment)
+            ReviewGarmentRowContent(
+                garment: garment,
+                apiClient: apiClient,
+                accessToken: accessToken,
+                remoteImageService: remoteImageService
+            )
         }
         .buttonStyle(.plain)
     }
@@ -290,13 +339,21 @@ private struct ReviewGarmentRow: View {
 
 private struct ReviewGarmentRowContent: View {
     let garment: ReviewGarment
+    let apiClient: APIClient
+    let accessToken: String?
+    let remoteImageService: RemoteImageService
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "tshirt")
-                .frame(width: 48, height: 48)
-                .background(Color.secondary.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+            RemoteGarmentThumbnailView(
+                images: garment.images,
+                width: 48,
+                height: 48,
+                apiClient: apiClient,
+                accessToken: accessToken,
+                remoteImageService: remoteImageService,
+                cornerRadius: 8
+            )
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(garment.name)
