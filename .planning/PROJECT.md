@@ -10,16 +10,16 @@ The primary users are households managing clothes across family members of diffe
 
 Family members can quickly know what clothes exist, who they belong to, what state they are in, and exactly where they are physically stored.
 
-## Current Milestone: v1.1 iCloset UI Refresh + MinIO Photos
+## Current State
 
-**Goal:** Upgrade the iOS app into a refined iOS 26-aware household inventory tool under the user-visible `iCloset` name, and complete the MinIO-backed garment photo storage chain.
+v1.1 shipped on 2026-06-05 as the `iCloset` UI Refresh + MinIO Photos milestone. The product now has the v1.0 household wardrobe ERP foundation plus a refined iOS/iPadOS `iCloset` interface and a MinIO/S3-compatible private garment photo chain.
 
-**Target features:**
-- Refresh the iOS UI using the selected Swiss inventory command center direction: precise, data-rich, professional, compact, and touch-friendly.
-- Apply Apple's iOS 26 Liquid Glass language only to functional floating layers such as tab bars, search/filter tools, primary actions, and interactive chips while keeping inventory content clear and readable.
-- Change user-visible app branding from `ECloset` to `iCloset` across app UI, screenshots, and design-facing copy.
-- Integrate the complete MinIO photo chain: backend object storage, upload/read authorization, iOS remote photo display, configuration, and tests.
-- Preserve the household ERP and storage dispatch positioning, with no drift into fashion styling, social, or shopping workflows.
+Implemented milestone archives:
+
+- v1.0 MVP: `.planning/milestones/v1.0-ROADMAP.md`
+- v1.1 iCloset UI Refresh + MinIO Photos: `.planning/milestones/v1.1-ROADMAP.md`
+
+The current codebase has about 21k lines across Swift, TypeScript, shell, OpenAPI, and support scripts. Backend tests, OpenAPI/Prisma validation, XcodeBuildMCP iPhone/iPad simulator tests, backend-up photo smoke, and 28/28 Phase 13 screenshot evidence passed for v1.1. The remaining non-blocking operational caveat is to rerun `./scripts/verify-release.sh` in an unrestricted local shell before final release tagging because Corepack cache initialization is blocked in the Codex sandbox.
 
 ## Requirements
 
@@ -35,12 +35,16 @@ Family members can quickly know what clothes exist, who they belong to, what sta
 - Cloud-backed household data sync boundary with bootstrap cache and simple last-write-wins conflict policy. - v1.0
 - Backend API and data model designed around household inventory, storage nodes, garments, family members, and state history. - v1.0
 - iOS client for v1 supports both iPhone and iPad. - v1.0
+- User-visible app branding consistently presents `iCloset` while internal technical identifiers remain intentionally unchanged. - v1.1
+- Shared iCloset visual system provides tokens, components, availability-gated Liquid Glass primitives, accessibility floors, and light/dark support. - v1.1
+- Core iPhone/iPad inventory screens are refreshed around the selected Swiss inventory command-center direction while preserving household workflows. - v1.1
+- Backend garment photos use MinIO/S3-compatible object storage with PostgreSQL metadata, household-scoped authorization, OpenAPI coverage, tests, and cleanup. - v1.1
+- iOS photo intake/display uses backend-authorized upload intents, temporary PUT, confirm-upload, read-access refresh, retry/remove, set-primary, and remote thumbnails without exposing storage internals. - v1.1
+- v1.1 release verification covers iPhone/iPad light/dark screenshots, backend-up photo smoke, storage leakage scans, and generic remote photo failure recovery. - v1.1
 
 ### Active
 
-- [ ] Define v1.1 requirements for the `iCloset` UI refresh and MinIO photo chain.
-- [ ] Refine the iOS visual system around the selected Swiss inventory command center direction and iOS 26 Liquid Glass guidance.
-- [ ] Complete a full MinIO-backed garment photo storage, authorization, and display workflow.
+- [ ] Define the next milestone requirements.
 - [ ] Decide production deployment target for backend, PostgreSQL, and object storage.
 - [ ] Decide minimum supported iOS/iPadOS version before App Store preparation.
 - [ ] Complete real-device/manual release checklist sign-off for PhotosPicker/camera, privacy copy, Apple Sign In provider behavior, and release owner approval.
@@ -62,17 +66,9 @@ The first implementation should support a complete ERP foundation: storage nodes
 
 The data model is central. Storage locations are a user-defined tree. Garments are assets linked to owner, category, season, dynamic size status, current storage node, and lifecycle state. State changes should be recorded so important transitions such as lent out, to wash, or declutter candidate are auditable enough for household use.
 
-## Current State
-
-v1.0 MVP shipped on 2026-05-25 as a local milestone archive. The implemented system includes the universal iOS/iPadOS app, NestJS backend, OpenAPI contract, Prisma/PostgreSQL schema, household identity and authorization boundary, storage tree, garment intake with protected photos, search/path navigation, garment state transitions/history, review organization, and release-hardening evidence.
-
-The current codebase has about 14k lines of Swift/TypeScript/Python source and tests. Backend automated tests and OpenAPI/Prisma validation pass in the recorded release evidence. iPhone and iPad simulator suites pass through XcodeBuildMCP. Phase 9 also passed direct shell `corepack pnpm verify:release` after the iCloset design-system and entry-shell refresh.
-
 ## Next Milestone Goals
 
-v1.1 focuses on two linked upgrades. First, the iOS app should stop feeling visually plain by adopting a refined, production-quality interface direction for a household inventory operations tool. The user-selected direction is a Swiss inventory command center: precise, data-rich, professional, compact, and touch-friendly. The app should use the user-visible `iCloset` name, and Liquid Glass should be applied as an iOS 26 functional layer rather than as decoration across all content.
-
-Second, garment photos should move onto a real MinIO-backed object storage path. The milestone should decide environment and credential details during requirements or phase planning, then implement backend storage, upload/read authorization, iOS remote photo rendering, configuration, and tests as a complete chain.
+The next milestone is not defined yet. Likely candidates to discuss are production deployment/release readiness, real-device App Store preparation, object-storage thumbnail variants, sync conflict policy hardening, or post-v1.1 UI polish. Start the next milestone through `$gsd-new-milestone` so requirements and roadmap are freshly scoped instead of inheriting v1.1 assumptions.
 
 ## Constraints
 
@@ -98,6 +94,9 @@ Second, garment photos should move onto a real MinIO-backed object storage path.
 | Define the target user as the household, not a gender or age group | The app manages clothes across family members with different ages and needs | Validated in v1.0 |
 | Use `iCloset` as the user-visible app name from v1.1 | The name better matches Apple-style iOS app naming while preserving the existing ECloset project/repo identity for now | Validated in Phase 9 |
 | Apply Liquid Glass selectively | Apple-style glass should support interaction and hierarchy, not reduce inventory readability by making every content card translucent | Validated in Phase 9 |
+| Use backend-authorized MinIO/S3-compatible storage for garment photos | Keeps private photo bytes outside PostgreSQL and prevents client-side storage credentials | Validated in v1.1 |
+| Use XcodeBuildMCP as iOS simulator authority in this environment | Direct shell simulator access is unreliable in Codex sandbox; XcodeBuildMCP produced stable iPhone/iPad build, test, UI-tree, and screenshot evidence | Validated in v1.1 |
+| Keep remote photo user errors generic | Confirmation failures, URL expiry, and provider internals should be visible in backend audit/debug evidence, not surfaced to users | Validated in v1.1 |
 
 ## Evolution
 
@@ -117,4 +116,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-26 after Phase 9 completion*
+*Last updated: 2026-06-05 after v1.1 milestone archive*
