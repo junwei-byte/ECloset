@@ -315,6 +315,77 @@ final class ReleaseGoldenPathTests: XCTestCase {
         XCTAssertNotNil(GarmentStateHistoryView(garmentId: garment.id, apiClient: .preview, sessionStore: sessionStore))
     }
 
+    func testPhase13LoginScreenKeepsFirstUseAppleFirstAndDebugOnly() throws {
+        let source = try sourceFileContents("ios/EClosetApp/Features/Auth/SignInView.swift")
+
+        XCTAssertTrue(source.contains("IClosetLoginBackground"))
+        XCTAssertTrue(source.contains("IClosetWardrobeMark"))
+        XCTAssertTrue(source.contains("Text(\"iCloset\")"))
+        XCTAssertTrue(source.contains("Text(\"家庭衣橱 · 井井有条\")"))
+        XCTAssertTrue(source.contains("SignInWithAppleButton(.signIn)"))
+        XCTAssertTrue(source.contains(".accessibilityLabel(\"使用 Apple 登录\")"))
+        XCTAssertFalse(source.contains("家庭衣物总览"))
+        XCTAssertFalse(source.contains("待清洗"))
+        XCTAssertFalse(source.contains("待收纳"))
+        XCTAssertFalse(source.contains("近7天新增"))
+
+        assertTextIsDebugOnly("IClosetButton(\"本地调试登录\"", in: source)
+        assertTextIsDebugOnly("private func debugSignIn() async", in: source)
+    }
+
+    func testPhase13LiquidGlassStaysBehindSharedFunctionalSurfaces() throws {
+        let componentSource = try sourceFileContents("ios/EClosetApp/DesignSystem/IClosetComponents.swift")
+
+        XCTAssertTrue(componentSource.contains("IClosetNativeGlassModifier"))
+        XCTAssertTrue(componentSource.contains("#available(iOS 26.0, *)"))
+        XCTAssertTrue(componentSource.contains(".glassEffect(.regular.interactive()"))
+        XCTAssertTrue(componentSource.contains(".glassEffect(.regular.tint(IClosetTheme.ColorToken.accentPrimary).interactive()"))
+
+        let featurePaths = [
+            "ios/EClosetApp/Features/Auth/SignInView.swift",
+            "ios/EClosetApp/Features/Garments/GarmentDetailView.swift",
+            "ios/EClosetApp/Features/Garments/GarmentPhotoStripView.swift",
+            "ios/EClosetApp/Features/Search/GarmentSearchResultRow.swift",
+            "ios/EClosetApp/Features/Search/InventorySearchView.swift",
+            "ios/EClosetApp/Features/Storage/StorageRootView.swift",
+            "ios/EClosetApp/Features/Review/ReviewMemberDetailView.swift"
+        ]
+
+        for path in featurePaths {
+            let source = try sourceFileContents(path)
+            XCTAssertFalse(source.contains(".glassEffect("), "\(path) should use shared iCloset glass components.")
+        }
+    }
+
+    func testPhase13RemotePhotoFailuresStayRecoverableAndGeneric() throws {
+        let stripSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentPhotoStripView.swift")
+        let detailSource = try sourceFileContents("ios/EClosetApp/Features/Garments/GarmentDetailView.swift")
+        let thumbnailSource = try sourceFileContents("ios/EClosetApp/Features/Shared/RemoteGarmentThumbnailView.swift")
+        let searchRowSource = try sourceFileContents("ios/EClosetApp/Features/Search/GarmentSearchResultRow.swift")
+        let reviewSource = try sourceFileContents("ios/EClosetApp/Features/Review/ReviewMemberDetailView.swift")
+
+        XCTAssertTrue(stripSource.contains("Text(\"待添加照片\")"))
+        XCTAssertTrue(stripSource.contains("Text(\"照片加载失败\")"))
+        XCTAssertTrue(stripSource.contains("Text(\"照片上传失败\")"))
+        XCTAssertTrue(stripSource.contains("Button(\"重试\")"))
+        XCTAssertTrue(stripSource.contains("Button(\"移除\", role: .destructive)"))
+        XCTAssertTrue(detailSource.contains("apiClient.setPrimaryGarmentImage"))
+        XCTAssertTrue(detailSource.contains("照片暂时无法上传，请稍后重试。"))
+        XCTAssertTrue(detailSource.contains("照片暂时无法移除，请稍后重试。"))
+        XCTAssertTrue(thumbnailSource.contains("lifecycleState == .active"))
+        XCTAssertTrue(searchRowSource.contains("RemoteGarmentThumbnailView"))
+        XCTAssertTrue(reviewSource.contains("RemoteGarmentThumbnailView"))
+
+        for source in [stripSource, detailSource, thumbnailSource, searchRowSource, reviewSource] {
+            XCTAssertFalse(source.contains("MinIO"))
+            XCTAssertFalse(source.contains("X-Amz-Signature"))
+            XCTAssertFalse(source.contains("AWSAccessKeyId"))
+            XCTAssertFalse(source.contains("URL 过期"))
+            XCTAssertFalse(source.contains("确认失败"))
+            XCTAssertFalse(source.contains("预签名"))
+        }
+    }
+
     private var decoder: JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -364,6 +435,18 @@ final class ReleaseGoldenPathTests: XCTestCase {
             .deletingLastPathComponent()
         let fileURL = projectRoot.appending(path: relativePath)
         return try String(contentsOf: fileURL)
+    }
+
+    private func assertTextIsDebugOnly(_ needle: String, in source: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let needleRange = source.range(of: needle) else {
+            XCTFail("Missing expected DEBUG-only source: \(needle)", file: file, line: line)
+            return
+        }
+
+        let beforeNeedle = source.startIndex..<needleRange.lowerBound
+        let afterNeedle = needleRange.upperBound..<source.endIndex
+        XCTAssertNotNil(source.range(of: "#if DEBUG", range: beforeNeedle), "\(needle) should be inside #if DEBUG.", file: file, line: line)
+        XCTAssertNotNil(source.range(of: "#endif", range: afterNeedle), "\(needle) should be closed by #endif.", file: file, line: line)
     }
 
     private func requestBodyData(_ request: URLRequest?) -> Data? {

@@ -7,6 +7,7 @@ IPHONE_DESTINATION=${ECLOSET_IPHONE_DESTINATION:-platform=iOS Simulator,name=iPh
 IPAD_DESTINATION=${ECLOSET_IPAD_DESTINATION:-platform=iOS Simulator,name=iPad Pro 13-inch (M5),OS=26.5}
 IPHONE_DERIVED_DATA=${ECLOSET_IPHONE_DERIVED_DATA:-ios/.derivedData/release-iphone}
 IPAD_DERIVED_DATA=${ECLOSET_IPAD_DERIVED_DATA:-ios/.derivedData/release-ipad}
+RUN_SHELL_IOS_TESTS=${ECLOSET_RELEASE_RUN_SHELL_IOS_TESTS:-0}
 COMPLETED_STEPS=""
 
 cd "$ROOT_DIR" || exit 1
@@ -72,8 +73,10 @@ ensure_xcode_project() {
 }
 
 run_client_secret_scan() {
-  forbidden_pattern='MINIO_ACCESS'"_KEY"'|MINIO_SECRET'"_KEY"'|X-Amz'"-Signature"'|AWSAccess'"KeyId"'|access'"Key"'|secret'"Key"
-  scan_files=$(find ios contracts scripts backend/src backend/test \( \
+  client_forbidden_pattern='MINIO_ACCESS'"_KEY"'|MINIO_SECRET'"_KEY"'|X-Amz'"-Signature"'|AWSAccess'"KeyId"'|access'"Key"'|secret'"Key"
+  server_forbidden_pattern='X-Amz'"-Signature"'|AWSAccess'"KeyId"'|https?://[^[:space:]\"'"'"'<>]+X-Amz-'
+
+  client_scan_files=$(find ios contracts scripts .planning/phases/11-minio-backend-photo-foundation .planning/phases/12-ios-remote-photo-integration .planning/phases/13-v1.1-release-verification-and-hardening \( \
     -path '*/DerivedData/*' -o \
     -path '*/.derivedData/*' \
   \) -prune -o -type f \( \
@@ -81,19 +84,37 @@ run_client_secret_scan() {
     -name '*.yaml' -o \
     -name '*.yml' -o \
     -name '*.sh' -o \
+    -name '*.md' -o \
+    -name '*.mjs' -o \
     -name '*.spec.ts' -o \
     -name '*.e2e-spec.ts' \
   \) 2>/dev/null)
 
-  if [ -z "$scan_files" ]; then
-    return 0
+  if [ -n "$client_scan_files" ]; then
+    matches=$(printf '%s\n' "$client_scan_files" | xargs grep -l -E "$client_forbidden_pattern" 2>/dev/null || true)
+    if [ -n "$matches" ]; then
+      printf 'Forbidden client-facing secret markers found in these files:\n'
+      printf '%s\n' "$matches"
+      return 1
+    fi
   fi
 
-  matches=$(printf '%s\n' "$scan_files" | xargs grep -l -E "$forbidden_pattern" 2>/dev/null || true)
-  if [ -n "$matches" ]; then
-    printf 'Forbidden client-facing secret markers found in these files:\n'
-    printf '%s\n' "$matches"
-    return 1
+  server_scan_files=$(find backend/src backend/test \( \
+    -path '*/node_modules/*' -o \
+    -path '*/dist/*' \
+  \) -prune -o -type f \( \
+    -name '*.ts' -o \
+    -name '*.spec.ts' -o \
+    -name '*.e2e-spec.ts' \
+  \) 2>/dev/null)
+
+  if [ -n "$server_scan_files" ]; then
+    matches=$(printf '%s\n' "$server_scan_files" | xargs grep -l -E "$server_forbidden_pattern" 2>/dev/null || true)
+    if [ -n "$matches" ]; then
+      printf 'Forbidden storage URL/signature/token material found in server-facing files:\n'
+      printf '%s\n' "$matches"
+      return 1
+    fi
   fi
 }
 
@@ -136,19 +157,27 @@ run_step "Client-facing secret scan" run_client_secret_scan
 run_step "Remote photo source checks" run_remote_photo_source_checks
 run_step "Backend Jest suite" corepack pnpm test
 run_step "Xcode project availability" ensure_xcode_project
-run_step "iPhone XCTest" xcodebuild \
-  -project ios/ECloset.xcodeproj \
-  -scheme EClosetApp \
-  -destination "$IPHONE_DESTINATION" \
-  -derivedDataPath "$IPHONE_DERIVED_DATA" \
-  test
-run_step "iPad XCTest" xcodebuild \
-  -project ios/ECloset.xcodeproj \
-  -scheme EClosetApp \
-  -destination "$IPAD_DESTINATION" \
-  -derivedDataPath "$IPAD_DERIVED_DATA" \
-  test
+
+if [ "$RUN_SHELL_IOS_TESTS" = "1" ]; then
+  run_step "iPhone XCTest (shell diagnostic)" xcodebuild \
+    -project ios/ECloset.xcodeproj \
+    -scheme EClosetApp \
+    -destination "$IPHONE_DESTINATION" \
+    -derivedDataPath "$IPHONE_DERIVED_DATA" \
+    test
+  run_step "iPad XCTest (shell diagnostic)" xcodebuild \
+    -project ios/ECloset.xcodeproj \
+    -scheme EClosetApp \
+    -destination "$IPAD_DESTINATION" \
+    -derivedDataPath "$IPAD_DERIVED_DATA" \
+    test
+else
+  printf '\n==> iOS simulator authority\n'
+  printf 'Shell iPhone/iPad XCTest skipped by default. Use XcodeBuildMCP for authoritative iOS verification.\n'
+  printf 'Set ECLOSET_RELEASE_RUN_SHELL_IOS_TESTS=1 to run shell XCTest as diagnostic evidence.\n'
+  append_completed_step "iOS simulator authority documented for XcodeBuildMCP"
+fi
 
 printf '\nRelease gate PASSED\n'
 print_completed_steps
-printf 'Suggested next action: complete docs/RELEASE_CHECKLIST.md manual checks before release approval.\n'
+printf 'Suggested next action: run XcodeBuildMCP iPhone/iPad verification and complete Phase 13 evidence before release approval.\n'

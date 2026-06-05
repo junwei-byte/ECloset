@@ -44,7 +44,7 @@ struct ReviewRootView: View {
                 Section {
                     HStack {
                         ProgressView()
-                        Text("Loading")
+                        Text("加载中")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -57,7 +57,7 @@ struct ReviewRootView: View {
                     }
                 }
             } else {
-                Section("Members") {
+                Section("家庭成员") {
                     ForEach(members) { member in
                         NavigationLink {
                             ReviewMemberDetailView(
@@ -79,7 +79,7 @@ struct ReviewRootView: View {
     private var regularLayout: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                columnHeader("Members")
+                columnHeader("家庭成员")
                 memberList
             }
             .frame(minWidth: 280, idealWidth: 320, maxWidth: 340)
@@ -87,7 +87,7 @@ struct ReviewRootView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 0) {
-                columnHeader("Garments")
+                columnHeader("衣物")
                 if let selectedMember {
                     ReviewMemberDetailView(
                         member: selectedMember,
@@ -99,7 +99,7 @@ struct ReviewRootView: View {
                     )
                     .id(selectedMember.id)
                 } else {
-                    ContentUnavailableView("Select a member", systemImage: "person", description: Text("Member review garments appear here."))
+                    ContentUnavailableView("选择家庭成员", systemImage: "person", description: Text("成员的整理衣物会显示在这里。"))
                 }
             }
             .frame(minWidth: 360, idealWidth: 440)
@@ -107,7 +107,7 @@ struct ReviewRootView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 0) {
-                columnHeader("Detail")
+                columnHeader("详情")
                 detailColumn
             }
             .frame(minWidth: 420, maxWidth: .infinity)
@@ -127,7 +127,7 @@ struct ReviewRootView: View {
                 Section {
                     HStack {
                         ProgressView()
-                        Text("Loading")
+                        Text("加载中")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -161,7 +161,7 @@ struct ReviewRootView: View {
                 }
             }
         } else {
-            ContentUnavailableView("Select a garment to review", systemImage: "tshirt", description: Text("Choose a garment from the list to view details and make changes."))
+            ContentUnavailableView("选择衣物进行整理", systemImage: "tshirt", description: Text("从列表选择衣物后，可以查看详情并调整状态。"))
         }
     }
 
@@ -183,7 +183,7 @@ struct ReviewRootView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(message)
                 .foregroundStyle(.red)
-            Button("Retry") {
+            Button("重试") {
                 Task { await loadMembers() }
             }
         }
@@ -217,7 +217,7 @@ struct ReviewRootView: View {
             ensureSelectedMember()
         } catch {
             members = previousMembers
-            errorMessage = "Could not load review data. Check the connection and try again."
+            errorMessage = "暂时无法加载整理数据，请检查连接后重试。"
         }
     }
 

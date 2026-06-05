@@ -31,7 +31,7 @@ struct ReviewMemberDetailView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(errorMessage)
                                 .foregroundStyle(.red)
-                            Button("Retry") {
+                            Button("重试") {
                                 Task { await load() }
                             }
                         }
@@ -43,7 +43,7 @@ struct ReviewMemberDetailView: View {
                 if isLoading && garments.isEmpty {
                     HStack {
                         ProgressView()
-                        Text("Loading")
+                        Text("加载中")
                             .foregroundStyle(.secondary)
                     }
                 } else if garments.isEmpty {
@@ -92,10 +92,10 @@ struct ReviewMemberDetailView: View {
         .sheet(isPresented: $isShowingMoreFilters) {
             NavigationStack {
                 moreFilterForm
-                    .navigationTitle("Filters")
+                    .navigationTitle("筛选")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isShowingMoreFilters = false }
+                            Button("完成") { isShowingMoreFilters = false }
                         }
                 }
             }
@@ -164,7 +164,7 @@ struct ReviewMemberDetailView: View {
                     }
                 }
 
-                Picker("Mode", selection: $query.mode) {
+                Picker("模式", selection: $query.mode) {
                     ForEach(ReviewMode.allCases) { mode in
                         Text(mode.label).tag(mode)
                     }
@@ -183,13 +183,13 @@ struct ReviewMemberDetailView: View {
 
                         Spacer()
 
-                        Button("More Filters", systemImage: "line.3.horizontal.decrease.circle") {
+                        Button("更多筛选", systemImage: "line.3.horizontal.decrease.circle") {
                             isShowingMoreFilters = true
                         }
                     }
 
-                    Picker("Fit", selection: $query.fitStatus) {
-                        Text("Any fit").tag(GarmentFitStatus?.none)
+                    Picker("适穿", selection: $query.fitStatus) {
+                        Text("全部适穿").tag(GarmentFitStatus?.none)
                         ForEach(DefaultDictionaries.fitStatuses) { entry in
                             let status = GarmentFitStatus.fromDictionaryId(entry.id)
                             Text(entry.label).tag(Optional(status))
@@ -204,15 +204,15 @@ struct ReviewMemberDetailView: View {
     private var moreFilterForm: some View {
         Form {
             Section {
-                Picker("Category", selection: $query.categoryKey) {
-                    Text("Any category").tag(String?.none)
+                Picker("分类", selection: $query.categoryKey) {
+                    Text("全部分类").tag(String?.none)
                     ForEach(DefaultDictionaries.categories) { category in
                         Text(category.label).tag(Optional(category.id))
                     }
                 }
 
-                Picker("Storage location", selection: $query.storageNodeId) {
-                    Text("Any location").tag(String?.none)
+                Picker("收纳位置", selection: $query.storageNodeId) {
+                    Text("全部位置").tag(String?.none)
                     ForEach(storageNodes) { node in
                         Text(node.fullPath).tag(Optional(node.id))
                     }
@@ -220,7 +220,7 @@ struct ReviewMemberDetailView: View {
             }
 
             Section {
-                Button("Clear Filters", systemImage: "xmark.circle") {
+                Button("清除筛选", systemImage: "xmark.circle") {
                     query.reset()
                 }
                 .disabled(!query.hasActiveFilters)
@@ -236,7 +236,7 @@ struct ReviewMemberDetailView: View {
             } description: {
                 Text("为这个家庭成员添加衣物后，就可以在这里整理。")
             } actions: {
-                Button("Add Garment", systemImage: "plus") {
+                Button("添加衣物", systemImage: "plus") {
                     isShowingAddGarment = true
                 }
             }
@@ -256,7 +256,7 @@ struct ReviewMemberDetailView: View {
             } description: {
                 Text("调整筛选条件，或切回待处理/全部。")
             } actions: {
-                Button("Clear Filters", systemImage: "xmark.circle") {
+                Button("清除筛选", systemImage: "xmark.circle") {
                     query.reset()
                 }
             }
@@ -265,13 +265,13 @@ struct ReviewMemberDetailView: View {
 
     private var summaryText: String {
         if isLoading && garments.isEmpty {
-            return "Loading garments"
+            return "正在加载衣物"
         }
-        return query.mode == .pending ? "\(total) pending garments" : "\(total) garments"
+        return query.mode == .pending ? "\(total) 件待处理衣物" : "\(total) 件衣物"
     }
 
     private var seasonFilterLabel: String {
-        query.seasonKeys.isEmpty ? "Season" : "\(query.seasonKeys.count) seasons"
+        query.seasonKeys.isEmpty ? "季节" : "\(query.seasonKeys.count) 个季节"
     }
 
     private var storageNodes: [StorageNode] {
@@ -312,7 +312,7 @@ struct ReviewMemberDetailView: View {
             errorMessage = nil
         } catch {
             garments = previousGarments
-            errorMessage = "Could not load review data. Check the connection and try again."
+            errorMessage = "暂时无法加载整理数据，请检查连接后重试。"
         }
     }
 }

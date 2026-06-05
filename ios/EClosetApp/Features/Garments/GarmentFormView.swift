@@ -9,8 +9,8 @@ struct GarmentFormView: View {
 
         var title: String {
             switch self {
-            case .create: "Add Garment"
-            case .edit: "Edit Garment"
+            case .create: "添加衣物"
+            case .edit: "编辑衣物"
             }
         }
     }
@@ -98,67 +98,67 @@ struct GarmentFormView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Garment name", text: $name)
+                TextField("衣物名称", text: $name)
                     .textInputAutocapitalization(.words)
 
-                Picker("Owner", selection: $familyMemberId) {
-                    Text("Select owner").tag(String?.none)
+                Picker("所属成员", selection: $familyMemberId) {
+                    Text("选择成员").tag(String?.none)
                     ForEach(familyMembers) { member in
                         Text(member.displayName).tag(Optional(member.id))
                     }
                 }
 
-                Picker("Category", selection: $categoryKey) {
-                    Text("Select category").tag(String?.none)
+                Picker("分类", selection: $categoryKey) {
+                    Text("选择分类").tag(String?.none)
                     ForEach(DefaultDictionaries.categories) { category in
                         Text(category.label).tag(Optional(category.id))
                     }
                 }
 
-                Picker("Storage location", selection: $storageNodeId) {
-                    Text("Select location").tag(String?.none)
+                Picker("收纳位置", selection: $storageNodeId) {
+                    Text("选择位置").tag(String?.none)
                     ForEach(storageNodes) { node in
                         Text(node.fullPath).tag(Optional(node.id))
                     }
                 }
             }
 
-            Section("Seasons") {
+            Section("季节") {
                 ForEach(DefaultDictionaries.seasons) { season in
                     Toggle(season.label, isOn: seasonBinding(season.id))
                 }
             }
 
             Section {
-                Picker("State", selection: $currentState) {
+                Picker("状态", selection: $currentState) {
                     ForEach(DefaultDictionaries.garmentStates) { entry in
                         let state = GarmentLifecycleState.fromDictionaryId(entry.id)
                         Text(entry.label).tag(state)
                     }
                 }
 
-                Picker("Fit", selection: $fitStatus) {
+                Picker("适穿", selection: $fitStatus) {
                     ForEach(DefaultDictionaries.fitStatuses) { entry in
                         let status = GarmentFitStatus.fromDictionaryId(entry.id)
                         Text(entry.label).tag(status)
                     }
                 }
 
-                TextField("Size note", text: $sizeNote, axis: .vertical)
+                TextField("尺码备注", text: $sizeNote, axis: .vertical)
                     .lineLimit(2...4)
             }
 
             if case .create = mode {
-                Section("Photos") {
+                Section("照片") {
                     photoDraftStrip
 
-                    Button("Add Photo", systemImage: "camera") {
+                    Button("添加照片", systemImage: "camera") {
                         isShowingPhotoOptions = true
                     }
                     .disabled(draftPhotos.count >= 5)
 
                     if draftPhotos.count >= 5 {
-                        Text("Each garment can keep up to 5 active photos.")
+                        Text("每件衣物最多保留 5 张有效照片。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -175,10 +175,10 @@ struct GarmentFormView: View {
         .navigationTitle(mode.title)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("取消") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button("保存") {
                     Task { await save() }
                 }
                 .disabled(!canSave || isSaving)
@@ -200,14 +200,14 @@ struct GarmentFormView: View {
                 isShowingCamera = false
             }
         }
-        .confirmationDialog("Add Photo", isPresented: $isShowingPhotoOptions, titleVisibility: .visible) {
-            Button("Take Photo") {
+        .confirmationDialog("添加照片", isPresented: $isShowingPhotoOptions, titleVisibility: .visible) {
+            Button("拍照") {
                 isShowingCamera = true
             }
-            Button("Choose from Library") {
+            Button("从相册选择") {
                 isShowingPhotoLibrary = true
             }
-            Button("Cancel", role: .cancel) {}
+            Button("取消", role: .cancel) {}
         }
         .sheet(isPresented: $isShowingStateNote) {
             StateTransitionNoteSheet(
@@ -243,12 +243,12 @@ struct GarmentFormView: View {
                         .overlay {
                             VStack(spacing: IClosetTheme.Spacing.xs) {
                                 Image(systemName: "photo")
-                                Text("No photos")
+                                Text("暂无照片")
                                     .font(IClosetTheme.Typography.caption)
                             }
                             .foregroundStyle(.secondary)
                         }
-                        .accessibilityLabel("No draft garment photos")
+                        .accessibilityLabel("暂无待上传衣物照片")
                 }
 
                 ForEach(draftPhotos) { draft in
@@ -281,7 +281,7 @@ struct GarmentFormView: View {
             familyMembers = try await members
             storageNodes = try await locations
         } catch {
-            errorMessage = "Could not load form options. Check the connection and try again."
+            errorMessage = "暂时无法加载表单选项，请检查连接后重试。"
         }
     }
 
@@ -331,7 +331,7 @@ struct GarmentFormView: View {
             onSaved(garment, photosToUpload)
             dismiss()
         } catch {
-            errorMessage = "Could not save. Check the connection and try again."
+            errorMessage = "暂时无法保存，请检查连接后重试。"
         }
     }
 
@@ -367,7 +367,7 @@ struct GarmentFormView: View {
             dismiss()
         } catch {
             currentState = pendingSavedGarment.currentState
-            errorMessage = "Could not update state. Check the connection and try again."
+            errorMessage = "暂时无法更新状态，请检查连接后重试。"
         }
     }
 
@@ -377,7 +377,7 @@ struct GarmentFormView: View {
                 appendDraftPhoto(data: data, fileName: "library-photo.jpg", mimeType: "image/jpeg")
             }
         } catch {
-            errorMessage = "Could not add the photo. Try again."
+            errorMessage = "暂时无法添加照片，请稍后重试。"
         }
         selectedPhotoItem = nil
     }
@@ -411,11 +411,11 @@ private struct GarmentPhotoDraftTile: View {
             .frame(width: 112, height: 126)
             .clipShape(RoundedRectangle(cornerRadius: IClosetTheme.Radius.md, style: .continuous))
 
-            Button("Remove", role: .destructive, action: onRemove)
+            Button("移除", role: .destructive, action: onRemove)
                 .font(IClosetTheme.Typography.caption)
                 .frame(minHeight: 44, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Draft garment photo")
+        .accessibilityLabel("待上传衣物照片")
     }
 }
